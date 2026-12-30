@@ -2,6 +2,33 @@
 
 Last updated: 2026-12-30
 
+## V3 — Servers, Channels, Messages, RBAC, Invites & Bots (Reviewed & Tagged `v3.0`)
+
+### What Works (Verified by `@reviewer` in #23)
+- **Checks**:
+  - `pnpm.cmd -r typecheck`: PASS (exit 0 — `packages/shared`, `server`, `client`)
+  - `pnpm.cmd -r lint`: PASS (exit 0 — `packages/shared`, `server`, `client`)
+  - `pnpm.cmd -r test`: PASS (exit 0 — `server`: 3 test files, 13 tests passed in 2.75s: `health.test.ts` 2, `auth.test.ts` 8, `workspace.test.ts` 3 covering RBAC permission matrix, cursor pagination boundaries, soft delete visibility, bot auth & scope enforcement)
+  - `pnpm.cmd --filter @discord/client build`: PASS (exit 0)
+- **Scope & Design**:
+  - Prisma models (`Server`, `ServerMember`, `Channel`, `Message` with `@@index([channelId, id])`, `Attachment`, `Invite`, `BotToken`, plus `isBot` on `User`) and migration `0003_servers_channels_messages`.
+  - RBAC middleware (`requireAuth -> requireServerMember -> requirePermission`), SHA-256 hashed bot tokens with `read:messages` / `send:messages` scopes, cursor pagination (`?before=<id>&limit=50`) with single-query author `include` (no N+1), soft deletes via `deletedAt`.
+  - Dev Prisma query logging enabled in `server/src/lib/prisma.ts`.
+  - React workspace UI (server rail, channel sidebar, message pane with 5s polling, member list, create-server & invite modals, invite join page).
+  - `docs/plans/V3.md` (with stretch note on PostgreSQL table partitioning) and `docs/explained/V3.md` complete.
+
+### UNVERIFIED at Runtime
+- **Docker**: Unavailable on host (`docker compose config` -> `DOCKER_UNAVAILABLE`; live Postgres/Redis and end-to-end Docker Compose stack unverified).
+- **Prisma Client regeneration**: `prisma generate` still needs to run once with network (or inside Docker build) for V2/V3 models.
+
+### Verification Command
+Once Docker Desktop is installed and running, run from the repo root in Git Bash (`E:\Apps\Git\bin\bash.exe`):
+```bash
+./scripts/verify.sh
+```
+
+---
+
 ## V2 — Authentication (Reviewed & Tagged `v2.0`)
 
 ### What Works (Verified by `@reviewer` in #15)
@@ -64,13 +91,12 @@ Once Docker Desktop is installed and running, run from the repo root in Git Bash
   - End-to-end client ↔ server Docker networking
 
 ### Pending Pushes
-- Local `v1.0` tag and new commit(s) on `v1-skeleton` (containing `scripts/`, `docs/STATUS.md`, and `pnpm-lock.yaml` if added) have **not** been pushed to `origin` yet.
-- Merging `v1-skeleton` into `main` and pushing `main --tags` is pending user review/auth:
+- Local tags `v1.0` (`ac60021`) and `v2.0` (`a5dc575`) and `main` (fast-forwarded to `a5dc575`) have **not** been pushed to `origin` yet (user declined push to inspect tags).
+- When ready to push:
   ```bash
-  git checkout main
-  git merge v1-skeleton
   git push origin main --tags
   ```
+  (Or push a single tag: `git push origin v1.0` / `git push origin v2.0`.)
 
 ### How to Run Full Verification
 Once Docker Desktop is installed and running, run from the repo root in Git Bash (`E:\Apps\Git\bin\bash.exe`):

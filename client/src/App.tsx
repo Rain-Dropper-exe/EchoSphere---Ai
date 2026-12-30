@@ -6,11 +6,12 @@ import { useEffect, useRef } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
 import { silentRefresh } from './lib/api';
-import HomePage from './pages/HomePage';
+import InviteJoinPage from './pages/InviteJoinPage';
 import LoginPage from './pages/LoginPage';
 import OAuthCallbackPage from './pages/OAuthCallbackPage';
 import RegisterPage from './pages/RegisterPage';
 import StatusPage from './pages/StatusPage';
+import WorkspacePage from './pages/WorkspacePage';
 
 export default function App() {
   // Guard ensures React 19 StrictMode's double-mount in dev does not trigger two refresh rotations.
@@ -33,7 +34,11 @@ export default function App() {
         <Route path="/status" element={<StatusPage />} />
 
         <Route element={<ProtectedRoute />}>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<WorkspacePage />} />
+          <Route path="/channels/:serverId" element={<WorkspacePage />} />
+          <Route path="/channels/:serverId/:channelId" element={<WorkspacePage />} />
+          <Route path="/invite" element={<InviteJoinPage />} />
+          <Route path="/invite/:code" element={<InviteJoinPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

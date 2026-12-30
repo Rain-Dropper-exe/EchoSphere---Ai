@@ -29,11 +29,21 @@ model User {
   // Nullable (`?`) because users who sign up via Google/GitHub OAuth won't have a local password.
   passwordHash String?
 
+  // True for bot/app accounts authenticated via `Authorization: Bot <token>`.
+  isBot Boolean @default(false)
+
   // Automatically stamped by PostgreSQL/Prisma when a new user row is inserted.
   createdAt DateTime @default(now())
 
   // Linked external OAuth identities (Google, GitHub) that can sign into this User.
   oauthAccounts OAuthAccount[]
+
+  // V3 workspace relations.
+  ownedServers Server[]       @relation("ServerOwner")
+  memberships  ServerMember[]
+  messages     Message[]
+  invites      Invite[]
+  botTokens    BotToken[]
 }
 
 // Links an external OAuth provider account (e.g. Google or GitHub) to a local User.
@@ -58,5 +68,138 @@ model OAuthAccount {
   // and makes OAuth callback lookups fast with a single B-tree probe.
   @@unique([provider, providerAccountId])
   // Index on userId so finding or deleting all OAuth accounts for a user is fast.
+  @@index([userId])
+}
+
+// --- V3 Models: Servers, Members, Channels, Messages, Attachments, Invites, BotTokens ---
+
+enum ServerRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum ChannelType {
+  TEXT
+}
+
+model Server {
+  id        String   @id
+  name      String
+  iconUrl   String?
+  ownerId   String
+  owner     User     @relation("ServerOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  members   ServerMember[]
+  channels  Channel[]
+  invites   Invite[]
+  botTokens BotToken[]
+
+  // Index on ownerId for quick lookup of servers created by a user.
+  @@index([ownerId])
+}
+
+model ServerMember {
+  serverId String
+  userId   String
+  role     ServerRole @default(MEMBER)
+  joinedAt DateTime   @default(now())
+
+  server Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Composite primary key guarantees a user joins a given server at most once
+  // and speeds up membership checks (`WHERE serverId = ? AND userId = ?`).
+  @@id([serverId, userId])
+  // Index on userId makes "list all servers I belong to" fast.
+  @@index([userId])
+}
+
+model Channel {
+  id        String      @id
+  serverId  String
+  server    Server      @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  name      String
+  type      ChannelType @default(TEXT)
+  position  Int         @default(0)
+  createdAt DateTime    @default(now())
+
+  messages Message[]
+
+  // Composite index supports listing a server's channels ordered by position.
+  @@index([serverId, position])
+}
+
+model Message {
+  id        String    @id
+  channelId String
+  channel   Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  content   String
+  replyToId String?
+  replyTo   Message?  @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   Message[] @relation("MessageReplies")
+  // Non-null when the author edits the message.
+  editedAt  DateTime?
+  // Soft delete timestamp: null means active, non-null means deleted/hidden.
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  attachments Attachment[]
+
+  // Hot query composite index: cursor pagination fetches
+  // `WHERE channelId = ? AND id < ? ORDER BY id DESC LIMIT ?` in one index range scan.
+  @@index([channelId, id])
+  // Index on authorId supports auditing/filtering messages by author.
+  @@index([authorId])
+}
+
+// Table only in V3 — presigned S3/MinIO uploads arrive in V5.
+model Attachment {
+  id          String   @id
+  messageId   String?
+  message     Message? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  url         String
+  filename    String
+  contentType String
+  sizeBytes   Int
+  createdAt   DateTime @default(now())
+
+  // Index on messageId speeds up loading attachments alongside messages.
+  @@index([messageId])
+}
+
+model Invite {
+  id          String    @id
+  code        String    @unique
+  serverId    String
+  server      Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  createdById String
+  createdBy   User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  expiresAt   DateTime?
+  maxUses     Int?
+  uses        Int       @default(0)
+  createdAt   DateTime  @default(now())
+
+  // Index on serverId for listing/revoking a server's invites.
+  @@index([serverId])
+}
+
+model BotToken {
+  id        String    @id
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  serverId  String
+  server    Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  // Store only the SHA-256 hash of the bot token so DB leaks cannot expose raw tokens.
+  tokenHash String    @unique
+  scopes    String[]  @default([])
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  // Indexes for listing bots by server and revoking tokens by user.
+  @@index([serverId])
   @@index([userId])
 }

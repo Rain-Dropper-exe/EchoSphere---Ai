@@ -1,16 +1,17 @@
 # Progress
 
 ## Current version
-V3
+V4
 
 ## Done
 - V0: project rules and plan
 - V1: monorepo skeleton, health API, React client, Docker Compose, scripts (tagged `v1.0`)
 - V2: authentication with rotating refresh tokens, reuse detection, OAuth (Google/GitHub), rate limiting, React auth UI (tagged `v2.0`)
+- V3: servers, channels, messages, RBAC, invites, bot accounts/tokens, cursor pagination, soft deletes (tagged `v3.0`)
 
 ## Known gaps
 - Docker is not installed/reachable on the host, so `docker compose up --build`, live PostgreSQL/Redis, and `/ready` runtime checks are UNVERIFIED.
-- `prisma generate` has not yet been re-run with network access (or inside Docker) for the V2 `OAuthAccount` model (`binaries.prisma.sh` blocked inside sandbox).
+- `prisma generate` has not yet been re-run with network access (or inside Docker) for V2/V3 models (`OAuthAccount`, `Server`, `ServerMember`, `Channel`, `Message`, `Attachment`, `Invite`, `BotToken`).
 - Google & GitHub OAuth routes return `501 OAUTH_NOT_CONFIGURED` until `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` and `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` are added to `.env` ("needs keys").
 
 ## Decisions log

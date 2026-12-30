@@ -13,8 +13,9 @@ const globalForPrisma = globalThis as typeof globalThis & {
 export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
-    // Log warnings and errors always; add query logs only when debugging locally.
-    log: env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
+    // Log generated SQL queries in development so developers can spot N+1 queries
+    // and verify composite indexes are being used during learning exercises.
+    log: env.NODE_ENV === 'development' ? ['query', 'warn', 'error'] : ['error'],
   });
 
 if (env.NODE_ENV !== 'production') {

@@ -17,7 +17,12 @@ import { logger } from './lib/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { configurePassport, passport } from './modules/auth/passport.js';
+import { serverBotsRouter } from './modules/bots/bots.routes.js';
+import { channelsRouter, serverChannelsRouter } from './modules/channels/channels.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { invitesRouter, serverInvitesRouter } from './modules/invites/invites.routes.js';
+import { channelMessagesRouter, messagesRouter } from './modules/messages/messages.routes.js';
+import { serversRouter } from './modules/servers/servers.routes.js';
 import { usersRouter } from './modules/users/users.routes.js';
 
 export function createApp(): express.Express {
@@ -51,6 +56,14 @@ export function createApp(): express.Express {
   // Versioned public API routes live under /api/v1.
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/users', usersRouter);
+  app.use('/api/v1/servers', serversRouter);
+  app.use('/api/v1/servers/:serverId/channels', serverChannelsRouter);
+  app.use('/api/v1/servers/:serverId/invites', serverInvitesRouter);
+  app.use('/api/v1/servers/:serverId/bots', serverBotsRouter);
+  app.use('/api/v1/channels', channelsRouter);
+  app.use('/api/v1/channels/:channelId/messages', channelMessagesRouter);
+  app.use('/api/v1/messages', messagesRouter);
+  app.use('/api/v1/invites', invitesRouter);
 
   // Order matters in Express: 404 runs after all routes, and errorHandler must be last.
   app.use(notFoundHandler);

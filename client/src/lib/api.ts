@@ -32,7 +32,7 @@ export class ApiError extends Error {
   }
 }
 
-async function parseErrorResponse(response: Response): Promise<ApiError> {
+export async function parseErrorResponse(response: Response): Promise<ApiError> {
   try {
     const json: unknown = await response.json();
     const parsed = ErrorResponseSchema.safeParse(json);
