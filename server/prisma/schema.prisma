@@ -35,6 +35,11 @@ model User {
   // Optional S3/MinIO object key for the user's avatar image (V5).
   avatarKey String?
 
+  // Optional custom status & activity text (V7).
+  statusText   String?
+  activityType String?
+  activityText String?
+
   // Automatically stamped by PostgreSQL/Prisma when a new user row is inserted.
   createdAt DateTime @default(now())
 
@@ -92,6 +97,7 @@ enum ChannelType {
   TEXT
   DM
   GROUP_DM
+  VOICE
 }
 
 model Server {

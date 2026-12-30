@@ -6,13 +6,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   SOCKET_EVENTS,
+  VOICE_EVENTS,
   type ChannelPublic,
+  type ChannelType,
   type DomainEvent,
   type NotificationPublic,
   type PresenceListResponse,
   type PresenceUpdatePayload,
   type ServerMemberPublic,
   type ServerSummary,
+  type UserStatusResponse,
+  type VoiceParticipantState,
 } from '@discord/shared';
 import {
   listNotificationsApi,
@@ -22,6 +26,8 @@ import {
 import FriendsModal from '../components/workspace/FriendsModal';
 import NotificationsModal from '../components/workspace/NotificationsModal';
 import SearchModal from '../components/workspace/SearchModal';
+import StatusModal from '../components/workspace/StatusModal';
+import VoiceChannelPane from '../components/workspace/VoiceChannelPane';
 import WebhooksModal from '../components/workspace/WebhooksModal';
 import { useSocket } from '../providers/SocketProvider';
 import ChannelSidebar from '../components/workspace/ChannelSidebar';
@@ -67,6 +73,11 @@ export default function WorkspacePage() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showFriends, setShowFriends] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
+  const [showStatus, setShowStatus] = useState(false);
+  const [myStatus, setMyStatus] = useState<UserStatusResponse | null>(null);
+  const [voiceParticipantCounts, setVoiceParticipantCounts] = useState<Map<string, number>>(
+    new Map(),
+  );
   const [notifications, setNotifications] = useState<NotificationPublic[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [notificationsError, setNotificationsError] = useState<string | null>(null);
@@ -284,11 +295,11 @@ export default function WorkspacePage() {
     navigate(remaining[0] ? `/channels/${remaining[0].id}` : '/', { replace: true });
   };
 
-  const handleCreateChannel = async (name: string) => {
+  const handleCreateChannel = async (name: string, type: ChannelType) => {
     if (!activeServer) {
       return;
     }
-    const created = await createChannelApi(activeServer.id, { name, type: 'TEXT' });
+    const created = await createChannelApi(activeServer.id, { name, type });
     setChannels((prev) => [...prev, created]);
     navigate(`/channels/${activeServer.id}/${created.id}`);
   };
@@ -375,9 +386,22 @@ export default function WorkspacePage() {
       );
       setUnreadNotifications((count) => count + 1);
     };
+    const onVoiceParticipants = (payload: {
+      channelId: string;
+      participants: VoiceParticipantState[];
+    }) => {
+      setVoiceParticipantCounts((prev) => {
+        const next = new Map(prev);
+        next.set(payload.channelId, payload.participants.length);
+        return next;
+      });
+    };
+
     socket.on(SOCKET_EVENTS.NOTIFICATION_CREATED, onNotificationCreated);
+    socket.on(VOICE_EVENTS.PARTICIPANTS, onVoiceParticipants);
     return () => {
       socket.off(SOCKET_EVENTS.NOTIFICATION_CREATED, onNotificationCreated);
+      socket.off(VOICE_EVENTS.PARTICIPANTS, onVoiceParticipants);
     };
   }, [socket]);
 
@@ -414,7 +438,9 @@ export default function WorkspacePage() {
         server={activeServer}
         channels={channels}
         activeChannelId={activeChannel?.id ?? null}
+        voiceParticipantCounts={voiceParticipantCounts}
         user={user}
+        myStatus={myStatus}
         onSelectChannel={(channelId) => {
           if (activeServer) {
             navigate(`/channels/${activeServer.id}/${channelId}`);
@@ -428,6 +454,7 @@ export default function WorkspacePage() {
         onOpenNotifications={() => setShowNotifications(true)}
         onOpenFriends={() => setShowFriends(true)}
         onOpenSearch={() => setShowSearch(true)}
+        onOpenStatus={() => setShowStatus(true)}
         unreadNotifications={unreadNotifications}
         onDeleteServer={handleDeleteServer}
         onLeaveServer={handleLeaveServer}
@@ -445,7 +472,11 @@ export default function WorkspacePage() {
         )}
 
         {activeServer && activeChannel && user ? (
-          <MessagePane channel={activeChannel} myRole={activeServer.role} currentUserId={user.id} />
+          activeChannel.type === 'VOICE' ? (
+            <VoiceChannelPane channel={activeChannel} currentUserId={user.id} />
+          ) : (
+            <MessagePane channel={activeChannel} myRole={activeServer.role} currentUserId={user.id} />
+          )
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
             {isLoadingServers ? (
@@ -543,6 +574,14 @@ export default function WorkspacePage() {
               navigate(`/channels/${result.serverId}/${result.channelId}`);
             }
           }}
+        />
+      )}
+
+      {showStatus && (
+        <StatusModal
+          initialStatus={myStatus}
+          onClose={() => setShowStatus(false)}
+          onSaved={(updated) => setMyStatus(updated)}
         />
       )}
     </div>

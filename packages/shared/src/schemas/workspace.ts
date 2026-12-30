@@ -8,7 +8,7 @@ import { z } from 'zod';
 export const ServerRoleSchema = z.enum(['OWNER', 'ADMIN', 'MEMBER']);
 export type ServerRole = z.infer<typeof ServerRoleSchema>;
 
-export const ChannelTypeSchema = z.enum(['TEXT']);
+export const ChannelTypeSchema = z.enum(['TEXT', 'VOICE']);
 export type ChannelType = z.infer<typeof ChannelTypeSchema>;
 
 export const BotScopeSchema = z.enum(['read:messages', 'send:messages']);

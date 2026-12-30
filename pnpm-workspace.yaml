@@ -6,4 +6,5 @@
 packages:
   - 'client'
   - 'server'
+  - 'media'
   - 'packages/*'

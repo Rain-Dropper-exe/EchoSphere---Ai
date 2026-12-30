@@ -20,7 +20,7 @@ function toChannelPublic(ch: {
   id: string;
   serverId: string;
   name: string;
-  type: 'TEXT';
+  type: 'TEXT' | 'VOICE';
   position: number;
   createdAt: Date;
 }): ChannelPublic {

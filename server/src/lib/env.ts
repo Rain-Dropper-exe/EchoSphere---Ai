@@ -59,6 +59,10 @@ const envSchema = z.object({
 
   // V6: Optional Tenor API key for server-side GIF search proxy ("needs keys" when unset).
   TENOR_API_KEY: z.string().optional(),
+
+  // V7: Standalone mediasoup SFU service connection settings.
+  MEDIA_SERVICE_URL: z.string().url().default('http://localhost:4000'),
+  MEDIA_INTERNAL_SECRET: z.string().min(16).default('dev_internal_media_secret_change_me'),
 });
 
 const parsed = envSchema.safeParse(process.env);

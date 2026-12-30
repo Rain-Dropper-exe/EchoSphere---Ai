@@ -28,6 +28,7 @@ import {
   markUserTyping,
   refreshSocketHeartbeat,
 } from './presence.js';
+import { registerVoiceHandlers } from './voiceSignaling.js';
 
 export const roomNames = {
   user: (userId: string) => `user:${userId}`,
@@ -278,6 +279,9 @@ export function attachSocketServer(httpServer: HttpServer): SocketRuntime {
         ack?.({ serverId, onlineUserIds });
       },
     );
+
+    // Register V7 WebRTC voice/video/screen-share signaling handlers.
+    registerVoiceHandlers(io, socket, authUser);
 
     socket.on('disconnect', async () => {
       try {

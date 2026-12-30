@@ -8,17 +8,21 @@ import {
   RenameChannelRequestSchema,
   hasPermission,
   type ChannelPublic,
+  type ChannelType,
   type ServerSummary,
   type UserPublic,
+  type UserStatusResponse,
 } from '@discord/shared';
 
 interface ChannelSidebarProps {
   server: ServerSummary | null;
   channels: ChannelPublic[];
   activeChannelId: string | null;
+  voiceParticipantCounts: Map<string, number>;
   user: UserPublic | null;
+  myStatus: UserStatusResponse | null;
   onSelectChannel: (channelId: string) => void;
-  onCreateChannel: (name: string) => Promise<void>;
+  onCreateChannel: (name: string, type: ChannelType) => Promise<void>;
   onRenameChannel: (channelId: string, name: string) => Promise<void>;
   onDeleteChannel: (channelId: string) => Promise<void>;
   onOpenInvites: () => void;
@@ -26,6 +30,7 @@ interface ChannelSidebarProps {
   onOpenNotifications: () => void;
   onOpenFriends: () => void;
   onOpenSearch: () => void;
+  onOpenStatus: () => void;
   unreadNotifications: number;
   onDeleteServer: () => Promise<void>;
   onLeaveServer: () => Promise<void>;
@@ -36,7 +41,9 @@ export default function ChannelSidebar({
   server,
   channels,
   activeChannelId,
+  voiceParticipantCounts,
   user,
+  myStatus,
   onSelectChannel,
   onCreateChannel,
   onRenameChannel,
@@ -46,6 +53,7 @@ export default function ChannelSidebar({
   onOpenNotifications,
   onOpenFriends,
   onOpenSearch,
+  onOpenStatus,
   unreadNotifications,
   onDeleteServer,
   onLeaveServer,
@@ -53,6 +61,7 @@ export default function ChannelSidebar({
 }: ChannelSidebarProps) {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newChannelName, setNewChannelName] = useState('');
+  const [newChannelType, setNewChannelType] = useState<ChannelType>('TEXT');
   const [editingChannelId, setEditingChannelId] = useState<string | null>(null);
   const [editChannelName, setEditChannelName] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
@@ -64,14 +73,18 @@ export default function ChannelSidebar({
   const handleCreateSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setActionError(null);
-    const parsed = CreateChannelRequestSchema.safeParse({ name: newChannelName, type: 'TEXT' });
+    const parsed = CreateChannelRequestSchema.safeParse({
+      name: newChannelName,
+      type: newChannelType,
+    });
     if (!parsed.success) {
       setActionError(parsed.error.issues[0]?.message ?? 'Invalid channel name.');
       return;
     }
     try {
-      await onCreateChannel(parsed.data.name);
+      await onCreateChannel(parsed.data.name, parsed.data.type);
       setNewChannelName('');
+      setNewChannelType('TEXT');
       setShowCreateForm(false);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to create channel.');
@@ -205,32 +218,42 @@ export default function ChannelSidebar({
             )}
 
             {showCreateForm && canManageChannels && (
-              <form onSubmit={(e) => void handleCreateSubmit(e)} className="mb-2 px-1">
+              <form onSubmit={(e) => void handleCreateSubmit(e)} className="mb-2 space-y-1 px-1">
                 <input
                   type="text"
                   value={newChannelName}
                   onChange={(e) => setNewChannelName(e.target.value)}
-                  placeholder="new-channel"
+                  placeholder={newChannelType === 'VOICE' ? 'voice-lounge' : 'new-channel'}
                   autoFocus
                   className="w-full rounded border border-[#5865f2] bg-[#1e1f22] px-2 py-1 text-xs text-[#f2f3f5] outline-none"
                 />
-                <div className="mt-1 flex gap-1">
-                  <button
-                    type="submit"
-                    className="cursor-pointer rounded bg-[#5865f2] px-2 py-0.5 text-[11px] font-medium text-white hover:bg-[#4752c4]"
+                <div className="flex items-center justify-between gap-1">
+                  <select
+                    value={newChannelType}
+                    onChange={(e) => setNewChannelType(e.target.value as ChannelType)}
+                    className="rounded bg-[#1e1f22] px-1.5 py-0.5 text-[11px] text-[#dbdee1] outline-none"
                   >
-                    Add
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowCreateForm(false);
-                      setNewChannelName('');
-                    }}
-                    className="cursor-pointer rounded px-2 py-0.5 text-[11px] text-[#949ba4] hover:text-[#f2f3f5]"
-                  >
-                    Cancel
-                  </button>
+                    <option value="TEXT">Text</option>
+                    <option value="VOICE">Voice</option>
+                  </select>
+                  <div className="flex gap-1">
+                    <button
+                      type="submit"
+                      className="cursor-pointer rounded bg-[#5865f2] px-2 py-0.5 text-[11px] font-medium text-white hover:bg-[#4752c4]"
+                    >
+                      Add
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowCreateForm(false);
+                        setNewChannelName('');
+                      }}
+                      className="cursor-pointer rounded px-2 py-0.5 text-[11px] text-[#949ba4] hover:text-[#f2f3f5]"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </div>
               </form>
             )}
@@ -283,9 +306,15 @@ export default function ChannelSidebar({
                       }`}
                     >
                       <span className="text-[#80848e]" aria-hidden="true">
-                        #
+                        {channel.type === 'VOICE' ? '🔊' : '#'}
                       </span>
                       <span className="truncate">{channel.name}</span>
+                      {channel.type === 'VOICE' &&
+                        (voiceParticipantCounts.get(channel.id) ?? 0) > 0 && (
+                          <span className="ml-auto rounded-full bg-[#23a55a]/20 px-1.5 text-[10px] font-semibold text-[#23a55a]">
+                            {voiceParticipantCounts.get(channel.id)}
+                          </span>
+                        )}
                     </button>
 
                     {canManageChannels && (
@@ -333,17 +362,32 @@ export default function ChannelSidebar({
             <p className="truncate text-xs font-semibold text-[#f2f3f5]">
               {user?.username ?? 'Loading…'}
             </p>
-            <p className="truncate text-[10px] text-[#949ba4]">{user?.email ?? ''}</p>
+            <p className="truncate text-[10px] text-[#949ba4]">
+              {myStatus?.statusText ||
+                (myStatus?.activityText
+                  ? `${myStatus.activityType ?? 'CUSTOM'} ${myStatus.activityText}`
+                  : user?.email ?? '')}
+            </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => void onLogout()}
-          title="Log out"
-          className="cursor-pointer rounded px-2 py-1 text-[11px] font-medium text-[#b5bac1] hover:bg-[#35373c] hover:text-white"
-        >
-          Log out
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={onOpenStatus}
+            title="Set status"
+            className="cursor-pointer rounded px-1.5 py-1 text-[10px] font-medium text-[#b5bac1] hover:bg-[#35373c] hover:text-white"
+          >
+            Status
+          </button>
+          <button
+            type="button"
+            onClick={() => void onLogout()}
+            title="Log out"
+            className="cursor-pointer rounded px-1.5 py-1 text-[10px] font-medium text-[#b5bac1] hover:bg-[#35373c] hover:text-white"
+          >
+            Out
+          </button>
+        </div>
       </div>
     </aside>
   );

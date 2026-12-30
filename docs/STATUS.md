@@ -7,6 +7,36 @@ Unsandboxed `pnpm.cmd install` prompts time out while the user is away. Once bac
 - **V4 (`server/package.json`)**: `socket.io` (`^4.8.1`), `@socket.io/redis-adapter` (`^8.3.0`)
 - **V4 (`client/package.json`)**: `socket.io-client` (`^4.8.1`)
 - **V5 (`server/package.json`)**: `@aws-sdk/client-s3` (`^3.758.0`), `@aws-sdk/s3-request-presigner` (`^3.758.0`), `bullmq` (`^5.45.0`)
+- **V7 (`media/package.json`)**: `mediasoup` (`^3.15.6`), `express` (`^4.21.2`), `zod` (`^3.24.2`), `dotenv` (`^16.4.7`)
+
+## V7 — Voice, Video, Screen Share & Custom Status (Phase 1 Complete, Tagged `v7.0`)
+
+### What Works (Static Review by `@reviewer` in #59)
+- **Checks**:
+  - `pnpm.cmd -r lint`: PASS (exit 0 — `media`, `packages/shared`, `client`, `server` all Done; 1 pre-existing warning in `SocketProvider.tsx`)
+  - `pnpm.cmd --filter @discord/shared typecheck`: PASS (exit 0)
+  - `pnpm.cmd --filter server exec vitest run src/__tests__/v7.test.ts`: **2/2 PASS** (139ms — voice signaling auth/membership guards, status update validation, disconnect cleanup)
+  - `server`/`client`/`media` full `tsc --noEmit`: 0 V7 code errors (only `TS2307` for uninstalled V4/V5/V7 packages)
+- **Scope & Design**:
+  - Standalone `media/` mediasoup SFU service (Worker, Router, WebRtcTransport, Producer, Consumer, AudioLevelObserver, idle room cleanup), internal HTTP API gated by `X-Media-Secret`, `infra/docker/media.Dockerfile` (`node:22-bookworm-slim` + build tools).
+  - `media` added to `pnpm-workspace.yaml` and `docker-compose.yml` (port `4000`, UDP `40000-40100`, healthcheck).
+  - `VOICE` channel type + `statusText`/`activityType`/`activityText` on `User` (`0006_voice_and_status`).
+  - `PATCH /api/v1/users/me/status` + `server/src/sockets/voiceSignaling.ts` + frontend `VoiceChannelPane` & `StatusModal`.
+  - Docs complete: `docs/plans/V7.md`, `docs/explained/V7_WEBRTC.md`, `docs/explained/V7.md`, and **`docs/PHASE1_REPORT.md`**.
+
+### UNVERIFIED at Runtime
+- Needs single `pnpm.cmd install` for V4/V5/V7 packages, then re-run `pnpm.cmd -r typecheck` and `pnpm.cmd -r test`.
+- **Docker**: Unavailable on host (`docker compose config` -> `DOCKER_UNAVAILABLE`; full stack + `media/` UDP transports unverified).
+- **Prisma Client regeneration**: `prisma generate` still needs to run once with network (or inside Docker build) for `0002`–`0006` migrations.
+- **Client WebRTC RTP**: `VoiceChannelPane.tsx` wires signaling cleanly; live RTP media requires `mediasoup-client` + running `media/` container.
+
+### Verification Command
+Once dependencies are installed and Docker Desktop is running:
+```bash
+./scripts/verify.sh
+```
+
+---
 
 ## V6 — Social Features & Full-Text Search (Reviewed & Tagged `v6.0`)
 
@@ -184,12 +214,12 @@ Once Docker Desktop is installed and running, run from the repo root in Git Bash
   - End-to-end client ↔ server Docker networking
 
 ### Pending Pushes
-- Local tags `v1.0` (`ac60021`) and `v2.0` (`a5dc575`) and `main` (fast-forwarded to `a5dc575`) have **not** been pushed to `origin` yet (user declined push to inspect tags).
-- When ready to push:
+- Local `main` and tags **`v1.0`**, **`v2.0`**, **`v3.0`**, **`v4.0`**, **`v5.0`**, **`v6.0`**, **`v7.0`** have **not** been pushed to `origin` yet.
+- When ready to push all Phase 1 milestones:
   ```bash
   git push origin main --tags
   ```
-  (Or push a single tag: `git push origin v1.0` / `git push origin v2.0`.)
+  (Or push individual tags, e.g. `git push origin v7.0`.)
 
 ### How to Run Full Verification
 Once Docker Desktop is installed and running, run from the repo root in Git Bash (`E:\Apps\Git\bin\bash.exe`):
