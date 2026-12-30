@@ -102,7 +102,12 @@ export function broadcastDomainEvent(io: SocketIOServer, event: DomainEvent): vo
       io.to(roomNames.server(event.payload.serverId)).emit(event.type, event.payload);
       break;
     case 'notification.created':
+    case 'read_state.updated':
       io.to(roomNames.user(event.payload.userId)).emit(event.type, event.payload);
+      break;
+    case 'reaction.added':
+    case 'reaction.removed':
+      io.to(roomNames.channel(event.payload.channelId)).emit(event.type, event.payload);
       break;
   }
 }

@@ -56,6 +56,9 @@ const envSchema = z.object({
   S3_SECRET_KEY: z.string().default('minioadmin'),
   S3_BUCKET: z.string().default('discord-uploads'),
   S3_REGION: z.string().default('us-east-1'),
+
+  // V6: Optional Tenor API key for server-side GIF search proxy ("needs keys" when unset).
+  TENOR_API_KEY: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

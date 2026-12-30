@@ -1,7 +1,7 @@
 # Progress
 
 ## Current version
-V6
+V7
 
 ## Done
 - V0: project rules and plan
@@ -10,6 +10,7 @@ V6
 - V3: servers, channels, messages, RBAC, invites, bot accounts/tokens, cursor pagination, soft deletes (tagged `v3.0`)
 - V4: real-time Socket.IO, Redis Stream event bus, multi-tab presence, typing indicators, Redis adapter, graceful shutdown (tagged `v4.0`)
 - V5: MinIO presigned uploads, BullMQ worker, mentions, HMAC webhooks, dead-letter view, slash commands (tagged `v5.0`)
+- V6: DMs/GROUP_DMs, friends/block, reactions, replies, read states, Tenor GIF proxy, PostgreSQL full-text search (tagged `v6.0`)
 
 ## Known gaps
 - Pending `pnpm.cmd install` for V4+V5 deps (`socket.io`, `@socket.io/redis-adapter`, `socket.io-client`, `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `bullmq`) — unsandboxed install prompt timed out while user was away.

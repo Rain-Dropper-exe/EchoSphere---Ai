@@ -155,6 +155,9 @@ function getServerIdFromEvent(event: DomainEvent): string | null {
     case 'channel.updated':
       return event.payload.channel.serverId;
     case 'notification.created':
+    case 'reaction.added':
+    case 'reaction.removed':
+    case 'read_state.updated':
       return null;
   }
 }

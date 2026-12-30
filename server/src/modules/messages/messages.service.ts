@@ -15,9 +15,41 @@ import { parseSlashCommand } from '../../lib/mentions.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { getMembershipOrThrow } from '../../middleware/requireServer.js';
+import { areUsersBlocked } from '../social/dms.routes.js';
 
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
+
+// Unified access check for both server channels and DM/GROUP_DM channels.
+export async function assertCanAccessChannel(
+  channelId: string,
+  userId: string,
+): Promise<{ serverId: string | null; isDm: boolean }> {
+  const channel = await prisma.channel.findUnique({
+    where: { id: channelId },
+    select: { id: true, serverId: true, type: true },
+  });
+  if (!channel) {
+    throw new AppError(HTTP_NOT_FOUND, 'CHANNEL_NOT_FOUND', 'Channel not found');
+  }
+
+  if (channel.serverId) {
+    await getMembershipOrThrow(channel.serverId, userId);
+    return { serverId: channel.serverId, isDm: false };
+  }
+
+  // DM or GROUP_DM: verify caller is in ChannelMember.
+  const dmMember = await prisma.channelMember.findUnique({
+    where: {
+      channelId_userId: { channelId, userId },
+    },
+    select: { userId: true },
+  });
+  if (!dmMember) {
+    throw new AppError(HTTP_FORBIDDEN, 'NOT_A_MEMBER', 'You are not a member of this DM');
+  }
+  return { serverId: null, isDm: true };
+}
 
 function toMessagePublic(msg: {
   id: string;
@@ -50,15 +82,7 @@ export async function listMessages(
   userId: string,
   query: ListMessagesQuery,
 ): Promise<ListMessagesResponse> {
-  const channel = await prisma.channel.findUnique({
-    where: { id: channelId },
-    select: { id: true, serverId: true },
-  });
-  if (!channel) {
-    throw new AppError(HTTP_NOT_FOUND, 'CHANNEL_NOT_FOUND', 'Channel not found');
-  }
-
-  await getMembershipOrThrow(channel.serverId, userId);
+  await assertCanAccessChannel(channelId, userId);
 
   // Uses composite index (channelId, id) with cursor pagination (never OFFSET).
   // `include: { author }` fetches authors in ONE query/join to avoid N+1 queries.
@@ -89,15 +113,19 @@ export async function sendMessage(
   authorId: string,
   input: SendMessageRequest,
 ): Promise<MessagePublic> {
-  const channel = await prisma.channel.findUnique({
-    where: { id: channelId },
-    select: { id: true, serverId: true },
-  });
-  if (!channel) {
-    throw new AppError(HTTP_NOT_FOUND, 'CHANNEL_NOT_FOUND', 'Channel not found');
-  }
+  const access = await assertCanAccessChannel(channelId, authorId);
 
-  await getMembershipOrThrow(channel.serverId, authorId);
+  if (access.isDm) {
+    const participants = await prisma.channelMember.findMany({
+      where: { channelId },
+      select: { userId: true },
+    });
+    for (const p of participants as Array<{ userId: string }>) {
+      if (p.userId !== authorId && (await areUsersBlocked(authorId, p.userId))) {
+        throw new AppError(HTTP_FORBIDDEN, 'USER_BLOCKED', 'Cannot message a blocked user');
+      }
+    }
+  }
 
   const created = await prisma.message.create({
     data: {
@@ -115,38 +143,46 @@ export async function sendMessage(
   });
 
   const message = toMessagePublic(created);
-  emitDomainEventSafely({
-    type: 'message.created',
-    occurredAt: new Date().toISOString(),
-    payload: { serverId: channel.serverId, message },
-  });
-
-  // If the message starts with `/name args` and matches a registered command, emit command.invoked.
-  const slash = parseSlashCommand(input.content);
-  if (slash) {
-    const registered = await prisma.slashCommand?.findUnique({
-      where: {
-        serverId_name: {
-          serverId: channel.serverId,
-          name: slash.name,
-        },
-      },
-      select: { name: true },
+  if (access.serverId) {
+    emitDomainEventSafely({
+      type: 'message.created',
+      occurredAt: new Date().toISOString(),
+      payload: { serverId: access.serverId, message },
     });
-    if (registered) {
-      emitDomainEventSafely({
-        type: 'command.invoked',
-        occurredAt: new Date().toISOString(),
-        payload: {
-          serverId: channel.serverId,
-          channelId,
-          messageId: message.id,
-          invokedByUserId: authorId,
-          commandName: registered.name,
-          args: slash.args,
+
+    // If the message starts with `/name args` and matches a registered command, emit command.invoked.
+    const slash = parseSlashCommand(input.content);
+    if (slash) {
+      const registered = await prisma.slashCommand?.findUnique({
+        where: {
+          serverId_name: {
+            serverId: access.serverId,
+            name: slash.name,
+          },
         },
+        select: { name: true },
       });
+      if (registered) {
+        emitDomainEventSafely({
+          type: 'command.invoked',
+          occurredAt: new Date().toISOString(),
+          payload: {
+            serverId: access.serverId,
+            channelId,
+            messageId: message.id,
+            invokedByUserId: authorId,
+            commandName: registered.name,
+            args: slash.args,
+          },
+        });
+      }
     }
+  } else {
+    emitDomainEventSafely({
+      type: 'message.created',
+      occurredAt: new Date().toISOString(),
+      payload: { serverId: channelId, message },
+    });
   }
 
   return message;

@@ -24,6 +24,8 @@ interface ChannelSidebarProps {
   onOpenInvites: () => void;
   onOpenWebhooks: () => void;
   onOpenNotifications: () => void;
+  onOpenFriends: () => void;
+  onOpenSearch: () => void;
   unreadNotifications: number;
   onDeleteServer: () => Promise<void>;
   onLeaveServer: () => Promise<void>;
@@ -42,6 +44,8 @@ export default function ChannelSidebar({
   onOpenInvites,
   onOpenWebhooks,
   onOpenNotifications,
+  onOpenFriends,
+  onOpenSearch,
   unreadNotifications,
   onDeleteServer,
   onLeaveServer,
@@ -138,6 +142,20 @@ export default function ChannelSidebar({
                       {unreadNotifications}
                     </span>
                   )}
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenFriends}
+                  className="cursor-pointer rounded bg-[#313338] px-2 py-1 text-xs font-medium text-[#dbdee1] hover:bg-[#3f4147]"
+                >
+                  Friends
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenSearch}
+                  className="cursor-pointer rounded bg-[#313338] px-2 py-1 text-xs font-medium text-[#dbdee1] hover:bg-[#3f4147]"
+                >
+                  Search
                 </button>
                 {server.role !== 'OWNER' && (
                   <button

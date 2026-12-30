@@ -8,6 +8,35 @@ Unsandboxed `pnpm.cmd install` prompts time out while the user is away. Once bac
 - **V4 (`client/package.json`)**: `socket.io-client` (`^4.8.1`)
 - **V5 (`server/package.json`)**: `@aws-sdk/client-s3` (`^3.758.0`), `@aws-sdk/s3-request-presigner` (`^3.758.0`), `bullmq` (`^5.45.0`)
 
+## V6 — Social Features & Full-Text Search (Reviewed & Tagged `v6.0`)
+
+### What Works (Static Review by `@reviewer` in #51)
+- **Checks**:
+  - `pnpm.cmd --filter @discord/shared build` & `typecheck`: PASS (exit 0)
+  - `pnpm.cmd -r lint`: PASS (exit 0 — `packages/shared`, `server`, `client` all Done; 1 pre-existing warning in `SocketProvider.tsx`)
+  - `pnpm.cmd -r typecheck`: 0 V6 code errors (only `TS2307` for uninstalled V4+V5 packages)
+  - `pnpm.cmd --filter server exec vitest run src/__tests__/v6.test.ts`: **3/3 PASS** (1.61s — block rules, DM permissions, reaction uniqueness, search scoping, GIF 501 gating)
+- **Scope & Design**:
+  - `DM`/`GROUP_DM` reusing `Channel`/`Message`, `ChannelMember`, `Friendship`, `Reaction` (unique per message/user/emoji), `ReadState`.
+  - Migration `0005_social_and_search`: generated PostgreSQL `tsvector` column `Message.searchVector` + `GIN` index; parameterized `$queryRaw` search strictly scoped to accessible channels.
+  - Server-side Tenor GIF proxy (`TENOR_API_KEY`, returns `501 GIF_NOT_CONFIGURED` when unset — "needs keys").
+  - React UI: `FriendsModal`, `SearchModal` (safe plain-text snippets), `GifPickerModal`, quick reactions + live events, reply previews, background read states.
+  - `docs/plans/V6.md` and `docs/explained/V6.md` complete.
+
+### UNVERIFIED at Runtime
+- Needs `pnpm.cmd install` for V4+V5 packages, then re-run `pnpm.cmd -r typecheck` and `pnpm.cmd -r test`.
+- **Docker**: Unavailable on host (`docker compose config` -> `DOCKER_UNAVAILABLE`; live PostgreSQL `tsvector`/`GIN` queries unverified).
+- **Prisma Client regeneration**: `prisma generate` still needs to run once with network (or inside Docker build).
+- **Tenor GIFs**: Set `TENOR_API_KEY` in local `.env` ("needs keys").
+
+### Verification Command
+Once dependencies are installed and Docker Desktop is running:
+```bash
+./scripts/verify.sh
+```
+
+---
+
 ## V5 — Files, Queues, Notifications, Webhooks & Slash Commands (Reviewed & Tagged `v5.0`)
 
 ### What Works (Static Review by `@reviewer` in #43)

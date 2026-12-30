@@ -25,6 +25,14 @@ import { invitesRouter, serverInvitesRouter } from './modules/invites/invites.ro
 import { channelMessagesRouter, messagesRouter } from './modules/messages/messages.routes.js';
 import { notificationsRouter } from './modules/notifications/notifications.routes.js';
 import { serversRouter } from './modules/servers/servers.routes.js';
+import { dmsRouter } from './modules/social/dms.routes.js';
+import { friendsRouter } from './modules/social/friends.routes.js';
+import {
+  channelReadRouter,
+  messageReactionsRouter,
+  readStatesRouter,
+} from './modules/social/reactions.routes.js';
+import { gifsRouter, searchRouter } from './modules/social/search.routes.js';
 import { attachmentsRouter, uploadsRouter } from './modules/uploads/uploads.routes.js';
 import { usersRouter } from './modules/users/users.routes.js';
 import { serverQueuesRouter, serverWebhooksRouter } from './modules/webhooks/webhooks.routes.js';
@@ -74,6 +82,13 @@ export function createApp(): express.Express {
   app.use('/api/v1/uploads', uploadsRouter);
   app.use('/api/v1/attachments', attachmentsRouter);
   app.use('/api/v1/notifications', notificationsRouter);
+  app.use('/api/v1/dms', dmsRouter);
+  app.use('/api/v1/friends', friendsRouter);
+  app.use('/api/v1/messages/:messageId/reactions', messageReactionsRouter);
+  app.use('/api/v1/channels/:channelId/read', channelReadRouter);
+  app.use('/api/v1/read-states', readStatesRouter);
+  app.use('/api/v1/search', searchRouter);
+  app.use('/api/v1/gifs', gifsRouter);
 
   // Order matters in Express: 404 runs after all routes, and errorHandler must be last.
   app.use(notFoundHandler);

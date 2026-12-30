@@ -19,7 +19,9 @@ import {
   markAllNotificationsReadApi,
   markNotificationReadApi,
 } from '../lib/v5Api';
+import FriendsModal from '../components/workspace/FriendsModal';
 import NotificationsModal from '../components/workspace/NotificationsModal';
+import SearchModal from '../components/workspace/SearchModal';
 import WebhooksModal from '../components/workspace/WebhooksModal';
 import { useSocket } from '../providers/SocketProvider';
 import ChannelSidebar from '../components/workspace/ChannelSidebar';
@@ -63,6 +65,8 @@ export default function WorkspacePage() {
   const [showInvites, setShowInvites] = useState(false);
   const [showWebhooks, setShowWebhooks] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showFriends, setShowFriends] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
   const [notifications, setNotifications] = useState<NotificationPublic[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [notificationsError, setNotificationsError] = useState<string | null>(null);
@@ -422,6 +426,8 @@ export default function WorkspacePage() {
         onOpenInvites={() => setShowInvites(true)}
         onOpenWebhooks={() => setShowWebhooks(true)}
         onOpenNotifications={() => setShowNotifications(true)}
+        onOpenFriends={() => setShowFriends(true)}
+        onOpenSearch={() => setShowSearch(true)}
         unreadNotifications={unreadNotifications}
         onDeleteServer={handleDeleteServer}
         onLeaveServer={handleLeaveServer}
@@ -518,6 +524,25 @@ export default function WorkspacePage() {
           onMarkRead={handleMarkNotificationRead}
           onMarkAllRead={handleMarkAllNotificationsRead}
           onJumpToChannel={(serverId, channelId) => navigate(`/channels/${serverId}/${channelId}`)}
+        />
+      )}
+
+      {showFriends && (
+        <FriendsModal
+          onClose={() => setShowFriends(false)}
+          onOpenDm={() => setShowFriends(false)}
+        />
+      )}
+
+      {showSearch && (
+        <SearchModal
+          activeServerId={activeServer?.id}
+          onClose={() => setShowSearch(false)}
+          onSelectResult={(result) => {
+            if (result.serverId) {
+              navigate(`/channels/${result.serverId}/${result.channelId}`);
+            }
+          }}
         />
       )}
     </div>

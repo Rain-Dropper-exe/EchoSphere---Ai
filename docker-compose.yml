@@ -115,6 +115,8 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin123}
       S3_BUCKET: ${S3_BUCKET:-discord-uploads}
       S3_REGION: ${S3_REGION:-us-east-1}
+      # V6: optional Tenor API key for server-side GIF search proxy (needs keys).
+      TENOR_API_KEY: ${TENOR_API_KEY:-}
     ports:
       - '${SERVER_PORT:-3001}:3001'
     # depends_on + condition: service_healthy waits until Postgres and Redis pass their healthchecks.
@@ -176,6 +178,7 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin123}
       S3_BUCKET: ${S3_BUCKET:-discord-uploads}
       S3_REGION: ${S3_REGION:-us-east-1}
+      TENOR_API_KEY: ${TENOR_API_KEY:-}
     ports:
       - '${SERVER2_PORT:-3002}:3001'
     depends_on:

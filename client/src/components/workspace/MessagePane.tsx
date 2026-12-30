@@ -25,15 +25,22 @@ import {
   uploadFileToPresignedUrl,
 } from '../../lib/v5Api';
 import {
+  addReactionApi,
+  markChannelReadApi,
+  removeReactionApi,
+} from '../../lib/v6Api';
+import {
   deleteMessageApi,
   editMessageApi,
   listMessagesApi,
   sendMessageApi,
 } from '../../lib/workspaceApi';
+import GifPickerModal from './GifPickerModal';
 import { useSocket } from '../../providers/SocketProvider';
 
 // Throttle outgoing typing:start events so every keystroke does not hit Socket.IO + Redis.
 const TYPING_EMIT_THROTTLE_MS = 2000;
+const QUICK_EMOJIS = ['👍', '❤️', '😂', '🎉'] as const;
 
 interface MessagePaneProps {
   channel: ChannelPublic;
@@ -68,6 +75,12 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
 
   const [typingUsers, setTypingUsers] = useState<Map<string, ActiveTyper>>(new Map());
   const lastTypingEmitRef = useRef<number>(0);
+
+  const [replyTarget, setReplyTarget] = useState<MessagePublic | null>(null);
+  const [showGifPicker, setShowGifPicker] = useState(false);
+  const [reactionsByMessage, setReactionsByMessage] = useState<
+    Map<string, Map<string, Set<string>>>
+  >(new Map());
 
   const canDeleteAny = hasPermission(myRole, 'message:delete_any');
 
@@ -169,10 +182,46 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
       });
     };
 
+    const onReactionAdded = (event: Extract<DomainEvent, { type: 'reaction.added' }>) => {
+      if (event.payload.channelId !== channel.id) {
+        return;
+      }
+      setReactionsByMessage((prev) => {
+        const next = new Map(prev);
+        const byEmoji = new Map(next.get(event.payload.messageId) ?? []);
+        const users = new Set(byEmoji.get(event.payload.emoji) ?? []);
+        users.add(event.payload.userId);
+        byEmoji.set(event.payload.emoji, users);
+        next.set(event.payload.messageId, byEmoji);
+        return next;
+      });
+    };
+
+    const onReactionRemoved = (event: Extract<DomainEvent, { type: 'reaction.removed' }>) => {
+      if (event.payload.channelId !== channel.id) {
+        return;
+      }
+      setReactionsByMessage((prev) => {
+        const next = new Map(prev);
+        const byEmoji = new Map(next.get(event.payload.messageId) ?? []);
+        const users = new Set(byEmoji.get(event.payload.emoji) ?? []);
+        users.delete(event.payload.userId);
+        if (users.size === 0) {
+          byEmoji.delete(event.payload.emoji);
+        } else {
+          byEmoji.set(event.payload.emoji, users);
+        }
+        next.set(event.payload.messageId, byEmoji);
+        return next;
+      });
+    };
+
     socket.on(SOCKET_EVENTS.MESSAGE_CREATED, onMessageCreated);
     socket.on(SOCKET_EVENTS.MESSAGE_UPDATED, onMessageUpdated);
     socket.on(SOCKET_EVENTS.MESSAGE_DELETED, onMessageDeleted);
     socket.on(SOCKET_EVENTS.TYPING_UPDATE, onTypingUpdate);
+    socket.on(SOCKET_EVENTS.REACTION_ADDED, onReactionAdded);
+    socket.on(SOCKET_EVENTS.REACTION_REMOVED, onReactionRemoved);
 
     return () => {
       socket.emit(SOCKET_EVENTS.CHANNEL_LEAVE, { channelId: channel.id });
@@ -180,6 +229,8 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
       socket.off(SOCKET_EVENTS.MESSAGE_UPDATED, onMessageUpdated);
       socket.off(SOCKET_EVENTS.MESSAGE_DELETED, onMessageDeleted);
       socket.off(SOCKET_EVENTS.TYPING_UPDATE, onTypingUpdate);
+      socket.off(SOCKET_EVENTS.REACTION_ADDED, onReactionAdded);
+      socket.off(SOCKET_EVENTS.REACTION_REMOVED, onReactionRemoved);
     };
   }, [socket, channel.id, currentUserId]);
 
@@ -240,9 +291,36 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
     }
   };
 
+  // Report the latest visible message as read to keep ReadState in sync.
+  useEffect(() => {
+    const newest = messages[messages.length - 1];
+    if (!newest) {
+      return;
+    }
+    void markChannelReadApi(channel.id, newest.id).catch(() => {
+      // Non-critical background read receipt.
+    });
+  }, [channel.id, messages]);
+
+  const handleToggleReaction = async (messageId: string, emoji: string) => {
+    const existing = reactionsByMessage.get(messageId)?.get(emoji)?.has(currentUserId) ?? false;
+    try {
+      if (existing) {
+        await removeReactionApi(messageId, emoji);
+      } else {
+        await addReactionApi(messageId, emoji);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update reaction.');
+    }
+  };
+
   const handleSend = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const parsed = SendMessageRequestSchema.safeParse({ content: draft });
+    const parsed = SendMessageRequestSchema.safeParse({
+      content: draft,
+      replyToId: replyTarget?.id,
+    });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Message cannot be empty.');
       return;
@@ -260,6 +338,7 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
         return [...prev, created];
       });
       setDraft('');
+      setReplyTarget(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send message.');
     } finally {
@@ -527,12 +606,55 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
                             </a>
                           ),
                         )}
+                        {Array.from(reactionsByMessage.get(message.id)?.entries() ?? []).length >
+                          0 && (
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            {Array.from(reactionsByMessage.get(message.id)?.entries() ?? []).map(
+                              ([emoji, users]) => {
+                                const reacted = users.has(currentUserId);
+                                return (
+                                  <button
+                                    key={emoji}
+                                    type="button"
+                                    onClick={() => void handleToggleReaction(message.id, emoji)}
+                                    className={`inline-flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 text-xs ${
+                                      reacted
+                                        ? 'border-[#5865f2] bg-[#5865f2]/20 text-[#f2f3f5]'
+                                        : 'border-[#3f4147] bg-[#2b2d31] text-[#dbdee1]'
+                                    }`}
+                                  >
+                                    <span>{emoji}</span>
+                                    <span>{users.size}</span>
+                                  </button>
+                                );
+                              },
+                            )}
+                          </div>
+                        )}
                       </>
                     )}
                   </div>
 
-                  {!isEditing && (isAuthor || canDelete) && (
+                  {!isEditing && (
                     <div className="hidden shrink-0 items-center gap-1 group-hover:flex">
+                      {QUICK_EMOJIS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          onClick={() => void handleToggleReaction(message.id, emoji)}
+                          title={`React ${emoji}`}
+                          className="cursor-pointer rounded bg-[#2b2d31] px-1 py-0.5 text-xs hover:bg-[#404249]"
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setReplyTarget(message)}
+                        className="cursor-pointer rounded bg-[#2b2d31] px-2 py-0.5 text-[11px] text-[#dbdee1] hover:bg-[#404249]"
+                      >
+                        Reply
+                      </button>
                       {isAuthor && (
                         <button
                           type="button"
@@ -564,6 +686,21 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
       </div>
 
       <form onSubmit={(e) => void handleSend(e)} className="shrink-0 px-4 pb-2 pt-2">
+        {replyTarget && (
+          <div className="mb-1.5 flex items-center justify-between rounded-t bg-[#2b2d31] px-3 py-1 text-xs text-[#b5bac1]">
+            <span className="truncate">
+              Replying to <strong className="text-[#f2f3f5]">{replyTarget.author.username}</strong>:{' '}
+              {replyTarget.content}
+            </span>
+            <button
+              type="button"
+              onClick={() => setReplyTarget(null)}
+              className="ml-2 cursor-pointer text-[#949ba4] hover:text-white"
+            >
+              ×
+            </button>
+          </div>
+        )}
         <div className="flex items-center gap-2 rounded-lg bg-[#383a40] px-3 py-2">
           <input
             ref={fileInputRef}
@@ -581,6 +718,14 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
             className="cursor-pointer rounded bg-[#2b2d31] px-2 py-1 text-xs font-medium text-[#dbdee1] hover:bg-[#404249] disabled:opacity-50"
           >
             {isUploading ? '…' : '+'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowGifPicker(true)}
+            title="Send a GIF"
+            className="cursor-pointer rounded bg-[#2b2d31] px-2 py-1 text-[10px] font-bold text-[#dbdee1] hover:bg-[#404249]"
+          >
+            GIF
           </button>
           <input
             type="text"
@@ -607,6 +752,13 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
           {typingLabel}
         </p>
       </form>
+
+      {showGifPicker && (
+        <GifPickerModal
+          onClose={() => setShowGifPicker(false)}
+          onSelectGif={(gifUrl) => setDraft((prev) => (prev ? `${prev} ${gifUrl}` : gifUrl))}
+        />
+      )}
     </section>
   );
 }

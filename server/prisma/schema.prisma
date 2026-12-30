@@ -43,11 +43,16 @@ model User {
 
   // V3 workspace relations.
   ownedServers  Server[]       @relation("ServerOwner")
-  memberships   ServerMember[]
-  messages      Message[]
-  invites       Invite[]
-  botTokens     BotToken[]
-  notifications Notification[]
+  memberships        ServerMember[]
+  channelMemberships ChannelMember[]
+  messages           Message[]
+  invites            Invite[]
+  botTokens          BotToken[]
+  notifications      Notification[]
+  reactions          Reaction[]
+  readStates         ReadState[]
+  sentFriendships    Friendship[]    @relation("FriendshipRequester")
+  receivedFriendships Friendship[]   @relation("FriendshipAddressee")
 }
 
 // Links an external OAuth provider account (e.g. Google or GitHub) to a local User.
@@ -85,6 +90,8 @@ enum ServerRole {
 
 enum ChannelType {
   TEXT
+  DM
+  GROUP_DM
 }
 
 model Server {
@@ -124,14 +131,17 @@ model ServerMember {
 
 model Channel {
   id        String      @id
-  serverId  String
-  server    Server      @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  // Nullable so DM and GROUP_DM channels can live outside any server (V6).
+  serverId  String?
+  server    Server?     @relation(fields: [serverId], references: [id], onDelete: Cascade)
   name      String
   type      ChannelType @default(TEXT)
   position  Int         @default(0)
   createdAt DateTime    @default(now())
 
-  messages Message[]
+  messages       Message[]
+  channelMembers ChannelMember[]
+  readStates     ReadState[]
 
   // Composite index supports listing a server's channels ordered by position.
   @@index([serverId, position])
@@ -154,6 +164,7 @@ model Message {
   createdAt DateTime  @default(now())
 
   attachments Attachment[]
+  reactions   Reaction[]
 
   // Hot query composite index: cursor pagination fetches
   // `WHERE channelId = ? AND id < ? ORDER BY id DESC LIMIT ?` in one index range scan.
@@ -240,6 +251,70 @@ model SlashCommand {
   // Unique per server so `/name` unambiguously resolves to one registered command.
   @@unique([serverId, name])
   @@index([serverId])
+}
+
+// --- V6 Models: ChannelMember (DMs), Friendship, Reaction, ReadState ---
+
+model ChannelMember {
+  channelId String
+  userId    String
+  joinedAt  DateTime @default(now())
+
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([channelId, userId])
+  @@index([userId])
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+  BLOCKED
+}
+
+model Friendship {
+  id          String           @id
+  requesterId String
+  addresseeId String
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  requester User @relation("FriendshipRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("FriendshipAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+  @@index([requesterId, status])
+}
+
+model Reaction {
+  id        String   @id
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Guarantees a user can add a given emoji at most once per message.
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
+}
+
+model ReadState {
+  userId            String
+  channelId         String
+  lastReadMessageId String
+  lastReadAt        DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@id([userId, channelId])
+  @@index([channelId])
 }
 
 model Invite {
