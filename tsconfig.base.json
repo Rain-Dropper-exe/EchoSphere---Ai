@@ -1,0 +1,37 @@
+// tsconfig.base.json
+// Shared TypeScript compiler settings inherited by packages/shared, server, and client.
+// Individual workspaces extend this file and override only what differs (e.g. DOM libs or outDir).
+{
+  "compilerOptions": {
+    // JavaScript language version emitted or targeted for type definitions.
+    "target": "ES2022",
+
+    // Module system syntax; NodeNext aligns with Node.js native ESM (import/export + .js extensions).
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+
+    // Turns on TypeScript's full family of strict type checks (strictNullChecks, noImplicitAny, etc.).
+    "strict": true,
+
+    // Treating array/record index access as possibly undefined prevents silent runtime TypeErrors.
+    "noUncheckedIndexedAccess": true,
+
+    // Fails if two files only differ by letter casing (important when dev is macOS/Windows and Docker is Linux).
+    "forceConsistentCasingInFileNames": true,
+
+    // Allows default-importing CommonJS packages cleanly from ESM code.
+    "esModuleInterop": true,
+
+    // Allows importing .json files with inferred types.
+    "resolveJsonModule": true,
+
+    // Ensures every file can be transpiled on its own (required by Vite and tsx).
+    "isolatedModules": true,
+
+    // Skips type-checking inside node_modules .d.ts files for faster builds and fewer third-party errors.
+    "skipLibCheck": true,
+
+    // Do not emit broken .js output when TypeScript finds type errors.
+    "noEmitOnError": true
+  }
+}

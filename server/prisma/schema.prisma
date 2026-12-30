@@ -1,0 +1,34 @@
+// Prisma schema defining the database connection, generated client, and data models.
+// Prisma is our type-safe ORM: it turns these models into PostgreSQL migrations and
+// generates a fully typed TypeScript client (@prisma/client) for querying the database.
+
+// The generator block tells Prisma what code to emit when running `prisma generate`.
+generator client {
+  provider = "prisma-client-js"
+}
+
+// The datasource block defines which database engine Prisma connects to and where
+// to read the connection string from (validated separately in src/lib/env.ts).
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Initial User model for V1. No rows are written yet; auth and profile fields arrive in V2.
+model User {
+  // Primary key (B-tree index): String so V2 can generate time-sortable UUIDv7/ULID IDs
+  // in application code, enabling cursor pagination on `id` without database round-trips.
+  id String @id
+
+  // Unique (B-tree index): enforces one account per email and makes login / OAuth lookup O(log n).
+  email String @unique
+
+  // Unique (B-tree index): enforces unique handles and keeps @username mention lookup fast.
+  username String @unique
+
+  // Nullable (`?`) because users who sign up via Google/GitHub OAuth won't have a local password.
+  passwordHash String?
+
+  // Automatically stamped by PostgreSQL/Prisma when a new user row is inserted.
+  createdAt DateTime @default(now())
+}

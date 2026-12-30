@@ -1,0 +1,9 @@
+# .prettierignore
+# Files and folders Prettier should never reformat.
+
+node_modules
+dist
+coverage
+pnpm-lock.yaml
+server/prisma/migrations
+*.log
