@@ -1,0 +1,125 @@
+# docker-compose.yml
+# Orchestrates the full local development stack: postgres, redis, server, and client.
+# Run with: cp .env.example .env && docker compose up --build
+
+# services: each entry is one container managed by Docker Compose.
+services:
+  postgres:
+    # image: pulls an official pre-built image from Docker Hub (Alpine = minimal Linux).
+    image: postgres:16-alpine
+    # restart: automatically restarts the container if it crashes, unless you stopped it manually.
+    restart: unless-stopped
+    # environment: passes variables into the container (values come from .env with safe dev defaults).
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-discord}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-discord_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-discord_dev}
+    # ports: "HOST_PORT:CONTAINER_PORT" exposes Postgres to tools on your laptop (e.g. Prisma Studio).
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    # volumes: mounts a named volume so database rows survive container restarts and rebuilds.
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    # healthcheck: lets Docker know when Postgres is actually ready to accept queries, not just started.
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-discord} -d ${POSTGRES_DB:-discord_dev}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # networks: attaches this container to our private bridge network so others reach it as "postgres".
+    networks:
+      - app_network
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # command: overrides default startup to enable AOF persistence so Redis data survives restarts.
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - app_network
+
+  server:
+    # build: builds a custom container image from the repo root (context: .) using our Dockerfile.
+    build:
+      context: .
+      dockerfile: infra/docker/server.Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      # Server always listens on 3001 inside the container; SERVER_PORT controls the host mapping.
+      PORT: 3001
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://discord:discord_dev_password@postgres:5432/discord_dev?schema=public}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+    ports:
+      - '${SERVER_PORT:-3001}:3001'
+    # depends_on + condition: service_healthy waits until Postgres and Redis pass their healthchecks.
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Bind mounts map source folders from your laptop into the container so tsx watch hot-reloads on edit.
+    # We do NOT mount node_modules so the Linux container keeps its own compiled dependencies.
+    volumes:
+      - ./server/src:/app/server/src
+      - ./server/prisma:/app/server/prisma
+      - ./packages/shared/src:/app/packages/shared/src
+    # Uses Node 22's built-in fetch so we don't need to install curl in the Alpine image.
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - app_network
+
+  client:
+    build:
+      context: .
+      dockerfile: infra/docker/client.Dockerfile
+    restart: unless-stopped
+    environment:
+      # Vite dev proxy forwards /health and /ready to the server container by service name.
+      VITE_PROXY_TARGET: ${VITE_PROXY_TARGET:-http://server:3001}
+      VITE_API_URL: ${VITE_API_URL:-}
+    ports:
+      - '${CLIENT_PORT:-5173}:5173'
+    depends_on:
+      server:
+        condition: service_healthy
+    volumes:
+      - ./client/src:/app/client/src
+      - ./client/index.html:/app/client/index.html
+      - ./client/vite.config.ts:/app/client/vite.config.ts
+      - ./packages/shared/src:/app/packages/shared/src
+    networks:
+      - app_network
+
+# volumes: Docker-managed persistent storage surviving `docker compose down` (deleted only with `-v`).
+volumes:
+  postgres_data:
+  redis_data:
+
+# networks: isolated virtual network allowing containers to resolve each other by service name.
+networks:
+  app_network:
+    # driver: bridge creates a private network on this single Docker host.
+    driver: bridge

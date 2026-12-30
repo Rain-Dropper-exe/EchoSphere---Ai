@@ -1,0 +1,19 @@
+// client/tsconfig.json
+// TypeScript configuration for the React browser app.
+// Extends the monorepo base config and adds DOM/JSX settings needed by Vite and React.
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    // Include DOM types (window, document, fetch) because this code runs in a browser.
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    // Use React's automatic JSX runtime so files do not need `import React from 'react'`.
+    "jsx": "react-jsx",
+    // Vite handles bundling/emitting, so TypeScript only type-checks.
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    // Ensures every file can be transpiled in isolation by Vite/esbuild.
+    "isolatedModules": true
+  },
+  "include": ["src", "vite.config.ts"]
+}
