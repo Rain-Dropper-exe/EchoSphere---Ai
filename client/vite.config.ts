@@ -28,8 +28,13 @@ export default defineConfig(({ mode }) => {
       host: '0.0.0.0',
       port: 5173,
       strictPort: true,
-      // Dev proxy forwards /health and /ready to the backend so browser requests stay same-origin (no CORS issues in V1).
+      // Dev proxy forwards backend routes so browser requests stay same-origin.
+      // Same-origin matters for V2 auth because the refresh token travels in an HttpOnly SameSite cookie.
       proxy: {
+        '/api': {
+          target: proxyTarget,
+          changeOrigin: true,
+        },
         '/health': {
           target: proxyTarget,
           changeOrigin: true,

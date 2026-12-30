@@ -2,6 +2,48 @@
 
 Last updated: 2026-12-30
 
+## V2 — Authentication (Reviewed & Tagged `v2.0`)
+
+### What Works (Verified by `@reviewer` in #15)
+- **Checks**:
+  - `pnpm.cmd -r typecheck`: PASS (exit 0 — `packages/shared`, `server`, `client`)
+  - `pnpm.cmd -r lint`: PASS (exit 0 — `packages/shared`, `server`, `client`)
+  - `pnpm.cmd -r test`: PASS (exit 0 — `server`: 2 test files, 10 tests passed in 2.02s covering register, duplicate 409, login, `requireAuth`/`/users/me`, refresh rotation + reuse detection revoking all sessions, logout, IP rate limit 429, OAuth gating 501, health 200, 404 error shape)
+  - `pnpm.cmd --filter @discord/client build`: PASS (exit 0)
+- **Security**:
+  - Passwords hashed with `bcryptjs` (pure JS, no native build issues).
+  - Short-lived JWT access token (15m) held strictly in memory in Zustand on the client.
+  - Refresh token sent as `HttpOnly` + `SameSite` cookie scoped to `/api/v1/auth`, stored hashed in Redis with 7-day TTL, rotated on every refresh, with reuse detection revoking all user tokens.
+  - Google & GitHub OAuth strictly require verified email (`e.verified === true`).
+- **Config & Docs**:
+  - `docs/plans/V2.md` and `docs/explained/V2.md` complete.
+  - Root `.env.example`, local `.env`, and `docker-compose.yml` updated with V2 auth env vars.
+
+### UNVERIFIED at Runtime
+- **Docker**: Unavailable on host (`docker compose config` -> `DOCKER_UNAVAILABLE`; live Postgres/Redis and end-to-end Docker Compose stack unverified).
+- **Prisma Client regeneration**: `prisma generate` needs to run once with network (or inside Docker build) to pick up the `OAuthAccount` model (`ENOTFOUND binaries.prisma.sh` inside sandbox).
+- **OAuth runtime**: Google & GitHub OAuth routes return `501 OAUTH_NOT_CONFIGURED` until keys are configured ("needs keys").
+
+### `.env` Keys Needed for Google / GitHub OAuth
+Fill these in your local `.env` (never commit `.env`):
+```dotenv
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_CALLBACK_URL=http://localhost:3001/api/v1/auth/google/callback
+
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+GITHUB_CALLBACK_URL=http://localhost:3001/api/v1/auth/github/callback
+```
+
+### Verification Command
+Once Docker Desktop is installed and running, run from the repo root in Git Bash (`E:\Apps\Git\bin\bash.exe`):
+```bash
+./scripts/verify.sh
+```
+
+---
+
 ## Current Baseline: V1 (Skeleton & Docker Compose)
 
 ### Verified / Done

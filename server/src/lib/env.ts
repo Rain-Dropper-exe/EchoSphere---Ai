@@ -9,6 +9,9 @@ import { z } from 'zod';
 
 const DEFAULT_PORT = 3001;
 const DEFAULT_CLIENT_ORIGIN = 'http://localhost:5173';
+const DEFAULT_JWT_ACCESS_EXPIRES_IN = '15m';
+const DEFAULT_SERVER_URL = 'http://localhost:3001';
+const MIN_JWT_SECRET_LENGTH = 32;
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -19,6 +22,24 @@ const envSchema = z.object({
   REDIS_URL: z.string().url(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   CLIENT_ORIGIN: z.string().url().default(DEFAULT_CLIENT_ORIGIN),
+  SERVER_URL: z.string().url().default(DEFAULT_SERVER_URL),
+
+  // Secret used to sign short-lived HS256 JWT access tokens.
+  // Enforce at least 32 characters in all environments to prevent weak secrets.
+  JWT_ACCESS_SECRET: z
+    .string()
+    .min(MIN_JWT_SECRET_LENGTH, `JWT_ACCESS_SECRET must be at least ${MIN_JWT_SECRET_LENGTH} characters`),
+  JWT_ACCESS_EXPIRES_IN: z.string().default(DEFAULT_JWT_ACCESS_EXPIRES_IN),
+
+  // Optional Google OAuth 2.0 credentials. Routes return 501 when unset ("needs keys").
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  GOOGLE_CALLBACK_URL: z.string().url().optional(),
+
+  // Optional GitHub OAuth 2.0 credentials. Routes return 501 when unset ("needs keys").
+  GITHUB_CLIENT_ID: z.string().optional(),
+  GITHUB_CLIENT_SECRET: z.string().optional(),
+  GITHUB_CALLBACK_URL: z.string().url().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

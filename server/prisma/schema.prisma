@@ -31,4 +31,32 @@ model User {
 
   // Automatically stamped by PostgreSQL/Prisma when a new user row is inserted.
   createdAt DateTime @default(now())
+
+  // Linked external OAuth identities (Google, GitHub) that can sign into this User.
+  oauthAccounts OAuthAccount[]
+}
+
+// Links an external OAuth provider account (e.g. Google or GitHub) to a local User.
+// Separating this from User allows one account to link multiple providers cleanly.
+model OAuthAccount {
+  // Primary key (ULID generated in application code).
+  id String @id
+
+  // Provider name, e.g. "google" or "github".
+  provider String
+
+  // The user's stable unique ID inside that provider (never changes even if email changes).
+  providerAccountId String
+
+  // Foreign key pointing to the owning local User. Deleting a user cascades to its links.
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  // Composite unique index: guarantees one provider identity maps to at most one local User
+  // and makes OAuth callback lookups fast with a single B-tree probe.
+  @@unique([provider, providerAccountId])
+  // Index on userId so finding or deleting all OAuth accounts for a user is fast.
+  @@index([userId])
 }

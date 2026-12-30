@@ -4,8 +4,15 @@
 
 import { ErrorResponseSchema, HealthResponseSchema } from '@discord/shared';
 import request from 'supertest';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Express } from 'express';
+
+// Mock Prisma so unit tests never require a generated engine binary or live Postgres.
+vi.mock('../lib/prisma.js', () => ({
+  prisma: {
+    $queryRaw: async () => [{ '?column?': 1 }],
+  },
+}));
 
 describe('Health and error handling routes', () => {
   let app: Express;
@@ -16,6 +23,7 @@ describe('Health and error handling routes', () => {
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
     process.env.REDIS_URL ??= 'redis://localhost:6379';
+    process.env.JWT_ACCESS_SECRET ??= 'test-secret-that-is-at-least-32-characters-long';
 
     // Dynamic import ensures env.ts reads the test variables above when evaluated.
     const { createApp } = await import('../app.js');

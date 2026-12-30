@@ -2,6 +2,9 @@
 // Exporting `createApp` separately from server.ts lets Vitest + supertest send
 // HTTP requests directly against Express in memory without starting a real server.
 
+// cookie-parser parses Cookie request headers into req.cookies so controllers can
+// read the HttpOnly refresh token cookie cleanly.
+import cookieParser from 'cookie-parser';
 // cors adds Cross-Origin Resource Sharing headers so the browser allows requests
 // from our React dev server (different port/origin) to this API.
 import cors from 'cors';
@@ -12,7 +15,10 @@ import { pinoHttp } from 'pino-http';
 import { env } from './lib/env.js';
 import { logger } from './lib/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { authRouter } from './modules/auth/auth.routes.js';
+import { configurePassport, passport } from './modules/auth/passport.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { usersRouter } from './modules/users/users.routes.js';
 
 export function createApp(): express.Express {
   const app = express();
@@ -27,13 +33,24 @@ export function createApp(): express.Express {
   // Parse incoming application/json request bodies into req.body.
   app.use(express.json());
 
+  // Populate req.cookies for HttpOnly refresh token handling.
+  app.use(cookieParser());
+
+  // Register Passport OAuth strategies (only when env keys are configured) — no Express sessions.
+  configurePassport();
+  app.use(passport.initialize());
+
   // Attach structured HTTP request/response logging (quiet during automated tests).
   if (env.NODE_ENV !== 'test') {
     app.use(pinoHttp({ logger }));
   }
 
-  // Mount feature routers. Probe routes sit at root; /api/v1 routes begin in V2.
+  // Probe routes stay at root so Docker/Kubernetes healthchecks stay simple.
   app.use(healthRouter);
+
+  // Versioned public API routes live under /api/v1.
+  app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/users', usersRouter);
 
   // Order matters in Express: 404 runs after all routes, and errorHandler must be last.
   app.use(notFoundHandler);
