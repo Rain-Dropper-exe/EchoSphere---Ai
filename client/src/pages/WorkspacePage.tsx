@@ -8,11 +8,19 @@ import {
   SOCKET_EVENTS,
   type ChannelPublic,
   type DomainEvent,
+  type NotificationPublic,
   type PresenceListResponse,
   type PresenceUpdatePayload,
   type ServerMemberPublic,
   type ServerSummary,
 } from '@discord/shared';
+import {
+  listNotificationsApi,
+  markAllNotificationsReadApi,
+  markNotificationReadApi,
+} from '../lib/v5Api';
+import NotificationsModal from '../components/workspace/NotificationsModal';
+import WebhooksModal from '../components/workspace/WebhooksModal';
 import { useSocket } from '../providers/SocketProvider';
 import ChannelSidebar from '../components/workspace/ChannelSidebar';
 import CreateServerModal from '../components/workspace/CreateServerModal';
@@ -53,6 +61,11 @@ export default function WorkspacePage() {
 
   const [showCreateServer, setShowCreateServer] = useState(false);
   const [showInvites, setShowInvites] = useState(false);
+  const [showWebhooks, setShowWebhooks] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationPublic[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [notificationsError, setNotificationsError] = useState<string | null>(null);
 
   const activeServer = servers.find((s) => s.id === routeServerId) ?? null;
   const activeChannel = channels.find((c) => c.id === routeChannelId) ?? null;
@@ -312,6 +325,73 @@ export default function WorkspacePage() {
     setMembers((prev) => prev.map((m) => (m.userId === userId ? { ...m, role } : m)));
   };
 
+  // Fetch initial notifications and subscribe to live notification.created events.
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const result = await listNotificationsApi();
+        if (active) {
+          setNotifications(result.notifications);
+          setUnreadNotifications(result.unreadCount);
+          setNotificationsError(null);
+        }
+      } catch (err) {
+        if (active) {
+          setNotificationsError(err instanceof Error ? err.message : 'Failed to load notifications.');
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!socket) {
+      return;
+    }
+    const onNotificationCreated = (
+      event: Extract<DomainEvent, { type: 'notification.created' }>,
+    ) => {
+      const p = event.payload;
+      const incoming: NotificationPublic = {
+        id: p.notificationId,
+        userId: p.userId,
+        serverId: p.serverId,
+        channelId: p.channelId,
+        messageId: p.messageId,
+        type: p.notificationType,
+        excerpt: p.excerpt,
+        readAt: null,
+        createdAt: event.occurredAt,
+      };
+      setNotifications((prev) =>
+        prev.some((n) => n.id === incoming.id) ? prev : [incoming, ...prev],
+      );
+      setUnreadNotifications((count) => count + 1);
+    };
+    socket.on(SOCKET_EVENTS.NOTIFICATION_CREATED, onNotificationCreated);
+    return () => {
+      socket.off(SOCKET_EVENTS.NOTIFICATION_CREATED, onNotificationCreated);
+    };
+  }, [socket]);
+
+  const handleMarkNotificationRead = async (notificationId: string) => {
+    await markNotificationReadApi(notificationId);
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === notificationId ? { ...n, readAt: new Date().toISOString() } : n)),
+    );
+    setUnreadNotifications((count) => Math.max(0, count - 1));
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    await markAllNotificationsReadApi();
+    const now = new Date().toISOString();
+    setNotifications((prev) => prev.map((n) => (n.readAt ? n : { ...n, readAt: now })));
+    setUnreadNotifications(0);
+  };
+
   const handleLogout = async () => {
     await logoutApi();
     navigate('/login', { replace: true });
@@ -340,6 +420,9 @@ export default function WorkspacePage() {
         onRenameChannel={handleRenameChannel}
         onDeleteChannel={handleDeleteChannel}
         onOpenInvites={() => setShowInvites(true)}
+        onOpenWebhooks={() => setShowWebhooks(true)}
+        onOpenNotifications={() => setShowNotifications(true)}
+        unreadNotifications={unreadNotifications}
         onDeleteServer={handleDeleteServer}
         onLeaveServer={handleLeaveServer}
         onLogout={handleLogout}
@@ -415,6 +498,26 @@ export default function WorkspacePage() {
           serverId={activeServer.id}
           serverName={activeServer.name}
           onClose={() => setShowInvites(false)}
+        />
+      )}
+
+      {showWebhooks && activeServer && (
+        <WebhooksModal
+          serverId={activeServer.id}
+          serverName={activeServer.name}
+          onClose={() => setShowWebhooks(false)}
+        />
+      )}
+
+      {showNotifications && (
+        <NotificationsModal
+          notifications={notifications}
+          unreadCount={unreadNotifications}
+          error={notificationsError}
+          onClose={() => setShowNotifications(false)}
+          onMarkRead={handleMarkNotificationRead}
+          onMarkAllRead={handleMarkAllNotificationsRead}
+          onJumpToChannel={(serverId, channelId) => navigate(`/channels/${serverId}/${channelId}`)}
         />
       )}
     </div>

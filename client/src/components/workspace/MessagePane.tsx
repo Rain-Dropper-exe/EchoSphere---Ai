@@ -5,17 +5,25 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
+  ALLOWED_UPLOAD_CONTENT_TYPES,
   EditMessageRequestSchema,
+  MAX_UPLOAD_BYTES,
   MESSAGE_PAGE_DEFAULT_LIMIT,
   SOCKET_EVENTS,
   SendMessageRequestSchema,
   hasPermission,
+  type AttachmentPublic,
   type ChannelPublic,
   type DomainEvent,
   type MessagePublic,
   type ServerRole,
   type TypingUpdatePayload,
 } from '@discord/shared';
+import {
+  confirmUploadApi,
+  presignUploadApi,
+  uploadFileToPresignedUrl,
+} from '../../lib/v5Api';
 import {
   deleteMessageApi,
   editMessageApi,
@@ -49,6 +57,11 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
 
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [attachmentsByMessage, setAttachmentsByMessage] = useState<
+    Map<string, AttachmentPublic[]>
+  >(new Map());
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
@@ -254,6 +267,69 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
     }
   };
 
+  const handleFileChange = async (file: File | undefined) => {
+    if (!file) {
+      return;
+    }
+    const allowed = ALLOWED_UPLOAD_CONTENT_TYPES as readonly string[];
+    if (!allowed.includes(file.type)) {
+      setError(`Unsupported file type (${file.type || 'unknown'}).`);
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setError(`File exceeds maximum size of ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB.`);
+      return;
+    }
+
+    setIsUploading(true);
+    setError(null);
+    try {
+      const contentType = file.type as (typeof ALLOWED_UPLOAD_CONTENT_TYPES)[number];
+      // Step 1: Request a short-lived presigned PUT URL from the API.
+      const presign = await presignUploadApi({
+        filename: file.name,
+        contentType,
+        sizeBytes: file.size,
+        purpose: 'attachment',
+        channelId: channel.id,
+      });
+
+      // Step 2: Upload bytes directly to MinIO/S3 (bypassing the Express server).
+      await uploadFileToPresignedUrl(presign.uploadUrl, file);
+
+      // Step 3: Create the message and confirm the Attachment row linked to it.
+      const messageText = draft.trim() || `Uploaded ${file.name}`;
+      const created = await sendMessageApi(channel.id, { content: messageText });
+      const confirmed = await confirmUploadApi({
+        objectKey: presign.objectKey,
+        filename: file.name,
+        contentType,
+        sizeBytes: file.size,
+        purpose: 'attachment',
+        messageId: created.id,
+      });
+
+      setMessages((prev) => (prev.some((m) => m.id === created.id) ? prev : [...prev, created]));
+      if (confirmed.attachment) {
+        const attachment = confirmed.attachment;
+        setAttachmentsByMessage((prev) => {
+          const next = new Map(prev);
+          const list = next.get(created.id) ?? [];
+          next.set(created.id, [...list, attachment]);
+          return next;
+        });
+      }
+      setDraft('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to upload file.');
+    } finally {
+      setIsUploading(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
+
   const handleEditSubmit = async (event: FormEvent<HTMLFormElement>, messageId: string) => {
     event.preventDefault();
     const parsed = EditMessageRequestSchema.safeParse({ content: editDraft });
@@ -417,9 +493,41 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
                         </div>
                       </form>
                     ) : (
-                      <p className="mt-0.5 break-words text-sm text-[#dbdee1]">
-                        {message.content}
-                      </p>
+                      <>
+                        <p className="mt-0.5 break-words text-sm text-[#dbdee1]">
+                          {message.content}
+                        </p>
+                        {(attachmentsByMessage.get(message.id) ?? []).map((att) =>
+                          att.contentType.startsWith('image/') ? (
+                            <a
+                              key={att.id}
+                              href={att.downloadUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="mt-2 inline-block overflow-hidden rounded-lg border border-[#3f4147]"
+                            >
+                              <img
+                                src={att.downloadUrl}
+                                alt={att.filename}
+                                className="max-h-64 max-w-sm object-contain"
+                              />
+                            </a>
+                          ) : (
+                            <a
+                              key={att.id}
+                              href={att.downloadUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="mt-2 inline-flex items-center gap-2 rounded-md border border-[#3f4147] bg-[#2b2d31] px-3 py-1.5 text-xs text-[#00a8fc] hover:underline"
+                            >
+                              <span>{att.filename}</span>
+                              <span className="text-[#949ba4]">
+                                ({Math.ceil(att.sizeBytes / 1024)} KB)
+                              </span>
+                            </a>
+                          ),
+                        )}
+                      </>
                     )}
                   </div>
 
@@ -457,6 +565,23 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
 
       <form onSubmit={(e) => void handleSend(e)} className="shrink-0 px-4 pb-2 pt-2">
         <div className="flex items-center gap-2 rounded-lg bg-[#383a40] px-3 py-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={ALLOWED_UPLOAD_CONTENT_TYPES.join(',')}
+            className="hidden"
+            onChange={(e) => void handleFileChange(e.target.files?.[0])}
+          />
+          <button
+            type="button"
+            disabled={isUploading}
+            onClick={() => fileInputRef.current?.click()}
+            title="Upload file (max 10 MB)"
+            aria-label="Upload file"
+            className="cursor-pointer rounded bg-[#2b2d31] px-2 py-1 text-xs font-medium text-[#dbdee1] hover:bg-[#404249] disabled:opacity-50"
+          >
+            {isUploading ? '…' : '+'}
+          </button>
           <input
             type="text"
             value={draft}

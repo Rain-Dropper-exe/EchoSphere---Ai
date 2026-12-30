@@ -6,6 +6,36 @@ Last updated: 2026-12-30
 Unsandboxed `pnpm.cmd install` prompts time out while the user is away. Once back, run `pnpm.cmd install` in `E:\Pro\Discord` to install these declared dependencies:
 - **V4 (`server/package.json`)**: `socket.io` (`^4.8.1`), `@socket.io/redis-adapter` (`^8.3.0`)
 - **V4 (`client/package.json`)**: `socket.io-client` (`^4.8.1`)
+- **V5 (`server/package.json`)**: `@aws-sdk/client-s3` (`^3.758.0`), `@aws-sdk/s3-request-presigner` (`^3.758.0`), `bullmq` (`^5.45.0`)
+
+## V5 — Files, Queues, Notifications, Webhooks & Slash Commands (Reviewed & Tagged `v5.0`)
+
+### What Works (Static Review by `@reviewer` in #43)
+- **Checks**:
+  - `pnpm.cmd --filter @discord/shared build` & `typecheck`: PASS (exit 0)
+  - `pnpm.cmd -r lint`: PASS (exit 0 — `packages/shared`, `server`, `client` all Done; 1 pre-existing warning in `SocketProvider.tsx`)
+  - `pnpm.cmd -r typecheck`: 0 code errors (only `TS2307` for uninstalled V4+V5 packages)
+  - `pnpm.cmd --filter server exec vitest run src/__tests__/v5.test.ts`: **4/4 PASS** (7ms — presign validation, HMAC signing, mention parsing, slash command parsing)
+- **Scope & Design**:
+  - MinIO (`minio`, `minio-init`) and BullMQ `worker` added to `docker-compose.yml` with `S3_*` env vars.
+  - Presigned PUT/GET S3 flow with owner prefix verification & membership check on download.
+  - BullMQ `notifications` & `webhooks` queues (`attempts: 5`, exponential backoff, `removeOnFail: false`), standalone `server/src/worker.ts`.
+  - Mention notifications (`@username`, `@everyone`), HMAC-SHA256 outgoing webhooks with `WebhookDelivery` audit table, dead-letter endpoint, slash command registry + `command.invoked` event.
+  - React UI: presigned file upload button with inline image previews/chips, `NotificationsModal`, ADMIN+ `WebhooksModal` with one-time secret & dead-letter viewer.
+  - `docs/plans/V5.md` and `docs/explained/V5.md` complete.
+
+### UNVERIFIED at Runtime
+- Needs `pnpm.cmd install` for V4+V5 packages, then re-run `pnpm.cmd -r typecheck` and `pnpm.cmd -r test`.
+- **Docker**: Unavailable on host (`docker compose config` -> `DOCKER_UNAVAILABLE`; MinIO, BullMQ worker, and Redis Stream consumer unverified at runtime).
+- **Prisma Client regeneration**: `prisma generate` still needs to run once with network (or inside Docker build).
+
+### Verification Command
+Once dependencies are installed and Docker Desktop is running:
+```bash
+./scripts/verify.sh
+```
+
+---
 
 ## V4 — Real-time Socket.IO, Presence & Event Bus (Reviewed & Tagged `v4.0`)
 

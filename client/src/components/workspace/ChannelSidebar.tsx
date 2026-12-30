@@ -22,6 +22,9 @@ interface ChannelSidebarProps {
   onRenameChannel: (channelId: string, name: string) => Promise<void>;
   onDeleteChannel: (channelId: string) => Promise<void>;
   onOpenInvites: () => void;
+  onOpenWebhooks: () => void;
+  onOpenNotifications: () => void;
+  unreadNotifications: number;
   onDeleteServer: () => Promise<void>;
   onLeaveServer: () => Promise<void>;
   onLogout: () => Promise<void>;
@@ -37,6 +40,9 @@ export default function ChannelSidebar({
   onRenameChannel,
   onDeleteChannel,
   onOpenInvites,
+  onOpenWebhooks,
+  onOpenNotifications,
+  unreadNotifications,
   onDeleteServer,
   onLeaveServer,
   onLogout,
@@ -112,6 +118,27 @@ export default function ChannelSidebar({
                     Invites
                   </button>
                 )}
+                {canManageInvites && (
+                  <button
+                    type="button"
+                    onClick={onOpenWebhooks}
+                    className="cursor-pointer rounded bg-[#313338] px-2 py-1 text-xs font-medium text-[#dbdee1] hover:bg-[#3f4147]"
+                  >
+                    Webhooks
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenNotifications}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded bg-[#313338] px-2 py-1 text-xs font-medium text-[#dbdee1] hover:bg-[#3f4147]"
+                >
+                  Inbox
+                  {unreadNotifications > 0 && (
+                    <span className="rounded-full bg-[#da373c] px-1.5 text-[10px] font-bold text-white">
+                      {unreadNotifications}
+                    </span>
+                  )}
+                </button>
                 {server.role !== 'OWNER' && (
                   <button
                     type="button"

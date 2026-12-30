@@ -98,7 +98,11 @@ export function broadcastDomainEvent(io: SocketIOServer, event: DomainEvent): vo
       break;
     case 'member.joined':
     case 'member.left':
+    case 'command.invoked':
       io.to(roomNames.server(event.payload.serverId)).emit(event.type, event.payload);
+      break;
+    case 'notification.created':
+      io.to(roomNames.user(event.payload.userId)).emit(event.type, event.payload);
       break;
   }
 }

@@ -19,11 +19,15 @@ import { authRouter } from './modules/auth/auth.routes.js';
 import { configurePassport, passport } from './modules/auth/passport.js';
 import { serverBotsRouter } from './modules/bots/bots.routes.js';
 import { channelsRouter, serverChannelsRouter } from './modules/channels/channels.routes.js';
+import { serverCommandsRouter } from './modules/commands/commands.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { invitesRouter, serverInvitesRouter } from './modules/invites/invites.routes.js';
 import { channelMessagesRouter, messagesRouter } from './modules/messages/messages.routes.js';
+import { notificationsRouter } from './modules/notifications/notifications.routes.js';
 import { serversRouter } from './modules/servers/servers.routes.js';
+import { attachmentsRouter, uploadsRouter } from './modules/uploads/uploads.routes.js';
 import { usersRouter } from './modules/users/users.routes.js';
+import { serverQueuesRouter, serverWebhooksRouter } from './modules/webhooks/webhooks.routes.js';
 
 export function createApp(): express.Express {
   const app = express();
@@ -60,10 +64,16 @@ export function createApp(): express.Express {
   app.use('/api/v1/servers/:serverId/channels', serverChannelsRouter);
   app.use('/api/v1/servers/:serverId/invites', serverInvitesRouter);
   app.use('/api/v1/servers/:serverId/bots', serverBotsRouter);
+  app.use('/api/v1/servers/:serverId/webhooks', serverWebhooksRouter);
+  app.use('/api/v1/servers/:serverId/queues', serverQueuesRouter);
+  app.use('/api/v1/servers/:serverId/commands', serverCommandsRouter);
   app.use('/api/v1/channels', channelsRouter);
   app.use('/api/v1/channels/:channelId/messages', channelMessagesRouter);
   app.use('/api/v1/messages', messagesRouter);
   app.use('/api/v1/invites', invitesRouter);
+  app.use('/api/v1/uploads', uploadsRouter);
+  app.use('/api/v1/attachments', attachmentsRouter);
+  app.use('/api/v1/notifications', notificationsRouter);
 
   // Order matters in Express: 404 runs after all routes, and errorHandler must be last.
   app.use(notFoundHandler);

@@ -32,6 +32,9 @@ export const SOCKET_EVENTS = {
   MEMBER_LEFT: 'member.left',
   NOTIFICATION_CREATED: 'notification.created',
   COMMAND_INVOKED: 'command.invoked',
+  REACTION_ADDED: 'reaction.added',
+  REACTION_REMOVED: 'reaction.removed',
+  READ_STATE_UPDATED: 'read_state.updated',
 } as const;
 
 // --- Presence & typing payloads ---
@@ -170,6 +173,38 @@ export const CommandInvokedEventSchema = z.object({
   }),
 });
 
+export const ReactionAddedEventSchema = z.object({
+  type: z.literal('reaction.added'),
+  occurredAt: z.string(),
+  payload: z.object({
+    channelId: z.string(),
+    messageId: z.string(),
+    userId: z.string(),
+    emoji: z.string(),
+  }),
+});
+
+export const ReactionRemovedEventSchema = z.object({
+  type: z.literal('reaction.removed'),
+  occurredAt: z.string(),
+  payload: z.object({
+    channelId: z.string(),
+    messageId: z.string(),
+    userId: z.string(),
+    emoji: z.string(),
+  }),
+});
+
+export const ReadStateUpdatedEventSchema = z.object({
+  type: z.literal('read_state.updated'),
+  occurredAt: z.string(),
+  payload: z.object({
+    userId: z.string(),
+    channelId: z.string(),
+    lastReadMessageId: z.string(),
+  }),
+});
+
 export const DomainEventSchema = z.discriminatedUnion('type', [
   MessageCreatedEventSchema,
   MessageUpdatedEventSchema,
@@ -181,6 +216,9 @@ export const DomainEventSchema = z.discriminatedUnion('type', [
   MemberLeftEventSchema,
   NotificationCreatedEventSchema,
   CommandInvokedEventSchema,
+  ReactionAddedEventSchema,
+  ReactionRemovedEventSchema,
+  ReadStateUpdatedEventSchema,
 ]);
 
 export type DomainEvent = z.infer<typeof DomainEventSchema>;

@@ -32,6 +32,9 @@ model User {
   // True for bot/app accounts authenticated via `Authorization: Bot <token>`.
   isBot Boolean @default(false)
 
+  // Optional S3/MinIO object key for the user's avatar image (V5).
+  avatarKey String?
+
   // Automatically stamped by PostgreSQL/Prisma when a new user row is inserted.
   createdAt DateTime @default(now())
 
@@ -39,11 +42,12 @@ model User {
   oauthAccounts OAuthAccount[]
 
   // V3 workspace relations.
-  ownedServers Server[]       @relation("ServerOwner")
-  memberships  ServerMember[]
-  messages     Message[]
-  invites      Invite[]
-  botTokens    BotToken[]
+  ownedServers  Server[]       @relation("ServerOwner")
+  memberships   ServerMember[]
+  messages      Message[]
+  invites       Invite[]
+  botTokens     BotToken[]
+  notifications Notification[]
 }
 
 // Links an external OAuth provider account (e.g. Google or GitHub) to a local User.
@@ -91,10 +95,12 @@ model Server {
   owner     User     @relation("ServerOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
-  members   ServerMember[]
-  channels  Channel[]
-  invites   Invite[]
-  botTokens BotToken[]
+  members       ServerMember[]
+  channels      Channel[]
+  invites       Invite[]
+  botTokens     BotToken[]
+  webhooks      Webhook[]
+  slashCommands SlashCommand[]
 
   // Index on ownerId for quick lookup of servers created by a user.
   @@index([ownerId])
@@ -156,11 +162,13 @@ model Message {
   @@index([authorId])
 }
 
-// Table only in V3 — presigned S3/MinIO uploads arrive in V5.
+// Attachment linked to a Message (V5 adds objectKey + uploaderId for presigned GETs).
 model Attachment {
   id          String   @id
   messageId   String?
   message     Message? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  objectKey   String?
+  uploaderId  String?
   url         String
   filename    String
   contentType String
@@ -169,6 +177,69 @@ model Attachment {
 
   // Index on messageId speeds up loading attachments alongside messages.
   @@index([messageId])
+}
+
+// --- V5 Models: Notifications, Webhooks, WebhookDeliveries, SlashCommands ---
+
+model Notification {
+  id        String    @id
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  serverId  String
+  channelId String
+  messageId String
+  // "mention" or "everyone"
+  type      String
+  excerpt   String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  // Hot query index: list unread/recent notifications for a user newest-first.
+  @@index([userId, readAt, createdAt])
+}
+
+model Webhook {
+  id         String   @id
+  serverId   String
+  server     Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  url        String
+  // HMAC-SHA256 signing secret returned once to the admin on creation.
+  secret     String
+  eventTypes String[] @default([])
+  enabled    Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  deliveries WebhookDelivery[]
+
+  @@index([serverId])
+}
+
+model WebhookDelivery {
+  id           String   @id
+  webhookId    String
+  webhook      Webhook  @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  eventType    String
+  attempt      Int
+  statusCode   Int?
+  success      Boolean
+  responseBody String?
+  deliveredAt  DateTime @default(now())
+
+  @@index([webhookId, deliveredAt])
+}
+
+model SlashCommand {
+  id          String   @id
+  serverId    String
+  server      Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  botTokenId  String?
+  name        String
+  description String
+  createdAt   DateTime @default(now())
+
+  // Unique per server so `/name` unambiguously resolves to one registered command.
+  @@unique([serverId, name])
+  @@index([serverId])
 }
 
 model Invite {

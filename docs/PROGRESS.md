@@ -1,7 +1,7 @@
 # Progress
 
 ## Current version
-V5
+V6
 
 ## Done
 - V0: project rules and plan
@@ -9,12 +9,14 @@ V5
 - V2: authentication with rotating refresh tokens, reuse detection, OAuth (Google/GitHub), rate limiting, React auth UI (tagged `v2.0`)
 - V3: servers, channels, messages, RBAC, invites, bot accounts/tokens, cursor pagination, soft deletes (tagged `v3.0`)
 - V4: real-time Socket.IO, Redis Stream event bus, multi-tab presence, typing indicators, Redis adapter, graceful shutdown (tagged `v4.0`)
+- V5: MinIO presigned uploads, BullMQ worker, mentions, HMAC webhooks, dead-letter view, slash commands (tagged `v5.0`)
 
 ## Known gaps
-- Pending `pnpm.cmd install` for V4 deps (`socket.io`, `@socket.io/redis-adapter`, `socket.io-client`) — unsandboxed install prompt timed out while user was away.
-- Docker is not installed/reachable on the host, so `docker compose up --build`, live PostgreSQL/Redis, and `/ready` runtime checks are UNVERIFIED.
-- `prisma generate` has not yet been re-run with network access (or inside Docker) for V2/V3 models (`OAuthAccount`, `Server`, `ServerMember`, `Channel`, `Message`, `Attachment`, `Invite`, `BotToken`).
-- Google & GitHub OAuth routes return `501 OAUTH_NOT_CONFIGURED` until `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` and `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` are added to `.env` ("needs keys").
+- Pending `pnpm.cmd install` for V4+V5 deps (`socket.io`, `@socket.io/redis-adapter`, `socket.io-client`, `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `bullmq`) — unsandboxed install prompt timed out while user was away.
+- Docker is not installed/reachable on the host, so `docker compose up --build`, live PostgreSQL/Redis/MinIO, and `/ready` runtime checks are UNVERIFIED.
+- `prisma generate` has not yet been re-run with network access (or inside Docker) for V2/V3/V5 models (`OAuthAccount`, `Server`, `ServerMember`, `Channel`, `Message`, `Attachment`, `Invite`, `BotToken`, `Notification`, `Webhook`, `WebhookDelivery`, `SlashCommand`).
+- Google & GitHub OAuth routes return `501 OAUTH_NOT_CONFIGURED` until keys are added to `.env` ("needs keys").
+- Tenor GIF proxy (`TENOR_API_KEY`) will return `501 GIF_NOT_CONFIGURED` until key is added to `.env` ("needs keys").
 
 ## Decisions log
 - 2026-12-30 - V2 `bcryptjs` (+ `@types/bcryptjs`) - Pure-JS password hashing to avoid native `node-gyp` build issues in Docker/Windows.

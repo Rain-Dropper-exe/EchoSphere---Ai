@@ -11,6 +11,7 @@ import {
 } from '@discord/shared';
 import { emitDomainEventSafely } from '../../events/eventBus.js';
 import { createId } from '../../lib/id.js';
+import { parseSlashCommand } from '../../lib/mentions.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { getMembershipOrThrow } from '../../middleware/requireServer.js';
@@ -119,6 +120,35 @@ export async function sendMessage(
     occurredAt: new Date().toISOString(),
     payload: { serverId: channel.serverId, message },
   });
+
+  // If the message starts with `/name args` and matches a registered command, emit command.invoked.
+  const slash = parseSlashCommand(input.content);
+  if (slash) {
+    const registered = await prisma.slashCommand?.findUnique({
+      where: {
+        serverId_name: {
+          serverId: channel.serverId,
+          name: slash.name,
+        },
+      },
+      select: { name: true },
+    });
+    if (registered) {
+      emitDomainEventSafely({
+        type: 'command.invoked',
+        occurredAt: new Date().toISOString(),
+        payload: {
+          serverId: channel.serverId,
+          channelId,
+          messageId: message.id,
+          invokedByUserId: authorId,
+          commandName: registered.name,
+          args: slash.args,
+        },
+      });
+    }
+  }
+
   return message;
 }
 
