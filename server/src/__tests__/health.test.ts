@@ -1,33 +1,49 @@
-// Automated HTTP tests for the GET /health endpoint and 404 error contract.
-// Uses Vitest (test runner + assertions) and supertest (in-memory HTTP requests
-// against Express without needing to bind a port or start Postgres/Redis).
+// Automated HTTP tests for V1 probe routes:
+// GET /health (liveness), GET /ready (readiness: all ok, Postgres down, Redis down, both down -> 503),
+// and the shared 404 error contract.
 
-import { ErrorResponseSchema, HealthResponseSchema } from '@discord/shared';
-import request from 'supertest';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { ErrorResponseSchema, HealthResponseSchema, ReadyResponseSchema } from '@discord/shared';
 import type { Express } from 'express';
+import request from 'supertest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Mock Prisma so unit tests never require a generated engine binary or live Postgres.
+const queryRawMock = vi.fn<() => Promise<unknown>>();
+const pingMock = vi.fn<() => Promise<string>>();
+
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
-    $queryRaw: async () => [{ '?column?': 1 }],
+    $queryRaw: () => queryRawMock(),
   },
 }));
 
-describe('Health and error handling routes', () => {
+vi.mock('../lib/redis.js', () => ({
+  redis: {
+    status: 'ready',
+    connect: async () => undefined,
+    ping: () => pingMock(),
+    on: () => undefined,
+    duplicate: () => ({ xread: async () => null, on: () => undefined, quit: async () => 'OK' }),
+  },
+}));
+
+describe('V1 Health, readiness, and error handling routes', () => {
   let app: Express;
 
   beforeAll(async () => {
-    // Provide dummy URLs if tests run outside Docker without a .env file.
-    // GET /health never connects to Postgres or Redis, so no containers are needed.
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
     process.env.REDIS_URL ??= 'redis://localhost:6379';
     process.env.JWT_ACCESS_SECRET ??= 'test-secret-that-is-at-least-32-characters-long';
 
-    // Dynamic import ensures env.ts reads the test variables above when evaluated.
     const { createApp } = await import('../app.js');
     app = createApp();
+  });
+
+  beforeEach(() => {
+    queryRawMock.mockReset();
+    pingMock.mockReset();
+    queryRawMock.mockResolvedValue([{ '?column?': 1 }]);
+    pingMock.mockResolvedValue('PONG');
   });
 
   it('GET /health returns 200 and matches HealthResponseSchema', async () => {
@@ -40,6 +56,46 @@ describe('Health and error handling routes', () => {
       expect(parsed.data.status).toBe('ok');
       expect(parsed.data.service).toBe('server');
     }
+  });
+
+  it('GET /ready returns 200 when both Postgres and Redis are ok', async () => {
+    const res = await request(app).get('/ready');
+
+    expect(res.status).toBe(200);
+    const parsed = ReadyResponseSchema.parse(res.body);
+    expect(parsed.status).toBe('ok');
+    expect(parsed.checks).toEqual({ postgres: 'ok', redis: 'ok' });
+  });
+
+  it('GET /ready returns 503 when Postgres is down', async () => {
+    queryRawMock.mockRejectedValueOnce(new Error('DB connection refused'));
+    const res = await request(app).get('/ready');
+
+    expect(res.status).toBe(503);
+    const parsed = ReadyResponseSchema.parse(res.body);
+    expect(parsed.status).toBe('not_ready');
+    expect(parsed.checks).toEqual({ postgres: 'error', redis: 'ok' });
+  });
+
+  it('GET /ready returns 503 when Redis is down', async () => {
+    pingMock.mockRejectedValueOnce(new Error('Redis down'));
+    const res = await request(app).get('/ready');
+
+    expect(res.status).toBe(503);
+    const parsed = ReadyResponseSchema.parse(res.body);
+    expect(parsed.status).toBe('not_ready');
+    expect(parsed.checks).toEqual({ postgres: 'ok', redis: 'error' });
+  });
+
+  it('GET /ready returns 503 when both Postgres and Redis are down', async () => {
+    queryRawMock.mockRejectedValueOnce(new Error('DB down'));
+    pingMock.mockRejectedValueOnce(new Error('Redis down'));
+    const res = await request(app).get('/ready');
+
+    expect(res.status).toBe(503);
+    const parsed = ReadyResponseSchema.parse(res.body);
+    expect(parsed.status).toBe('not_ready');
+    expect(parsed.checks).toEqual({ postgres: 'error', redis: 'error' });
   });
 
   it('returns 404 with the shared error shape for unknown routes', async () => {

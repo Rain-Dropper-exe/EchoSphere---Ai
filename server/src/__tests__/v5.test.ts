@@ -15,6 +15,17 @@ import {
 } from '../lib/webhooks.js';
 
 describe('V5 Presign validation, Webhook HMAC, Mentions & Slash Commands', () => {
+  it('sanitizes path traversal and unsafe characters from filenames', async () => {
+    process.env.NODE_ENV = 'test';
+    process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
+    process.env.REDIS_URL ??= 'redis://localhost:6379';
+    process.env.JWT_ACCESS_SECRET ??= 'test-secret-that-is-at-least-32-characters-long';
+    const { sanitizeFilename } = await import('../lib/s3.js');
+    expect(sanitizeFilename('../../etc/passwd')).toBe('passwd');
+    expect(sanitizeFilename('my cool image (1).png')).toBe('my_cool_image_1_.png');
+    expect(sanitizeFilename('')).toBe('file');
+  });
+
   it('validates presigned upload MIME allowlist and max file size', () => {
     const valid = PresignUploadRequestSchema.safeParse({
       filename: 'screenshot.png',

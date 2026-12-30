@@ -36,7 +36,7 @@ import {
   sendMessageApi,
 } from '../../lib/workspaceApi';
 import GifPickerModal from './GifPickerModal';
-import { useSocket } from '../../providers/SocketProvider';
+import { useSocket } from '../../providers/socketContext';
 
 // Throttle outgoing typing:start events so every keystroke does not hit Socket.IO + Redis.
 const TYPING_EMIT_THROTTLE_MS = 2000;
@@ -116,11 +116,15 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
     [channel.id],
   );
 
-  // Initial channel load.
+  // Initial channel load (clear all channel-scoped state to prevent stale replies/reactions).
   useEffect(() => {
     setMessages([]);
     setNextCursor(null);
     setEditingId(null);
+    setReplyTarget(null);
+    setDraft('');
+    setAttachmentsByMessage(new Map());
+    setReactionsByMessage(new Map());
     setTypingUsers(new Map());
     void fetchLatest(true);
   }, [fetchLatest]);

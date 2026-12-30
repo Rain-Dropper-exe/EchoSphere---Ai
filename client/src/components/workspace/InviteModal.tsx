@@ -1,7 +1,7 @@
 // client/src/components/workspace/InviteModal.tsx
 // Modal for OWNER/ADMIN users to create, copy, list, and revoke server invite links.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { InvitePublic } from '@discord/shared';
 import { createInviteApi, listInvitesApi, revokeInviteApi } from '../../lib/workspaceApi';
 
@@ -17,6 +17,15 @@ export default function InviteModal({ serverId, serverName, onClose }: InviteMod
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const loadInvites = useCallback(async () => {
     setIsLoading(true);
@@ -63,7 +72,10 @@ export default function InviteModal({ serverId, serverName, onClose }: InviteMod
     try {
       await navigator.clipboard.writeText(url);
       setCopiedId(invite.id);
-      window.setTimeout(() => setCopiedId(null), 2000);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 2000);
     } catch {
       setError(`Copy failed. Invite link: ${url}`);
     }

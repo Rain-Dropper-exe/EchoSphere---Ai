@@ -353,4 +353,38 @@ describe('V2 Authentication API', () => {
     expect(googleRes.status).toBe(501);
     expect(googleRes.body.error.code).toBe('OAUTH_NOT_CONFIGURED');
   });
+
+  it('rejects tampered/expired JWTs and invalid register payloads with consistent error shape', async () => {
+    const tampered = await request(app)
+      .get('/api/v1/users/me')
+      .set('Authorization', 'Bearer not.a.real.jwt');
+    expect(tampered.status).toBe(401);
+    expect(ErrorResponseSchema.safeParse(tampered.body).success).toBe(true);
+
+    const badReg = await request(app).post('/api/v1/auth/register').send({
+      email: 'not-an-email',
+      username: 'a',
+      password: '123',
+    });
+    expect(badReg.status).toBe(400);
+    expect(ErrorResponseSchema.safeParse(badReg.body).success).toBe(true);
+
+    // Unknown email and wrong password return the exact same error message (no user enumeration)
+    await request(app).post('/api/v1/auth/register').send({
+      email: 'known@example.com',
+      username: 'knownuser',
+      password: 'strong-password-123',
+    });
+    const unknownLogin = await request(app).post('/api/v1/auth/login').send({
+      email: 'unknown@example.com',
+      password: 'strong-password-123',
+    });
+    const wrongPwLogin = await request(app).post('/api/v1/auth/login').send({
+      email: 'known@example.com',
+      password: 'wrong-password-123',
+    });
+    expect(unknownLogin.status).toBe(401);
+    expect(wrongPwLogin.status).toBe(401);
+    expect(unknownLogin.body.error.message).toBe(wrongPwLogin.body.error.message);
+  });
 });

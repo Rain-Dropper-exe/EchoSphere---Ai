@@ -5,34 +5,15 @@
 
 // socket.io-client provides automatic reconnection, room messaging, and WebSocket transport with
 // HTTP long-polling fallback. We keep one shared socket per authenticated browser tab.
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { SOCKET_EVENTS } from '@discord/shared';
 import { API_BASE_URL, silentRefresh } from '../lib/api';
 import { useAuthStore } from '../stores/authStore';
+import { SocketContext } from './socketContext';
 
 // Matches the server's Redis presence TTL refresh window (keeps this tab marked online).
 const PRESENCE_HEARTBEAT_INTERVAL_MS = 20_000;
-
-interface SocketContextValue {
-  socket: Socket | null;
-  isConnected: boolean;
-  // Increments every time the socket reconnects after dropping, letting MessagePane catch up.
-  reconnectCount: number;
-}
-
-const SocketContext = createContext<SocketContextValue>({
-  socket: null,
-  isConnected: false,
-  reconnectCount: 0,
-});
 
 export function SocketProvider({ children }: { children: ReactNode }) {
   const accessToken = useAuthStore((state) => state.accessToken);
@@ -106,8 +87,4 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       {children}
     </SocketContext.Provider>
   );
-}
-
-export function useSocket(): SocketContextValue {
-  return useContext(SocketContext);
 }

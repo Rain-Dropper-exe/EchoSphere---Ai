@@ -507,4 +507,84 @@ describe('V3 Workspace API (RBAC, pagination, soft delete, bots)', () => {
       .send({ content: 'should fail' });
     expect(afterRevoke.status).toBe(401);
   });
+
+  it('enforces invite limits/expiry, owner leave guard, and admin kick hierarchy', async () => {
+    const ownerJwt = seedUser('u_owner', 'owner');
+    const adminJwt = seedUser('u_admin', 'admin');
+    const memberJwt = seedUser('u_member', 'member');
+
+    const createRes = await request(app)
+      .post('/api/v1/servers')
+      .set('Authorization', `Bearer ${ownerJwt}`)
+      .send({ name: 'Edge Guild' });
+    const server = CreateServerResponseSchema.parse(createRes.body).server;
+
+    // Owner cannot leave own server
+    const ownerLeave = await request(app)
+      .post(`/api/v1/servers/${server.id}/leave`)
+      .set('Authorization', `Bearer ${ownerJwt}`);
+    expect(ownerLeave.status).toBe(400);
+    expect(ownerLeave.body.error.code).toBe('OWNER_CANNOT_LEAVE');
+
+    // Invite with maxUses: 1
+    const invRes = await request(app)
+      .post(`/api/v1/servers/${server.id}/invites`)
+      .set('Authorization', `Bearer ${ownerJwt}`)
+      .send({ maxUses: 1 });
+    const code = invRes.body.invite.code as string;
+
+    // First join succeeds
+    expect(
+      (
+        await request(app)
+          .post(`/api/v1/invites/${code}/join`)
+          .set('Authorization', `Bearer ${adminJwt}`)
+      ).status,
+    ).toBe(200);
+
+    // Second different user rejected (exhausted)
+    const exhausted = await request(app)
+      .post(`/api/v1/invites/${code}/join`)
+      .set('Authorization', `Bearer ${memberJwt}`);
+    expect(exhausted.status).toBe(400);
+    expect(exhausted.body.error.code).toBe('INVITE_EXHAUSTED');
+
+    // Promote admin, join member with fresh invite
+    await request(app)
+      .patch(`/api/v1/servers/${server.id}/members/u_admin/role`)
+      .set('Authorization', `Bearer ${ownerJwt}`)
+      .send({ role: 'ADMIN' });
+    const inv2 = await request(app)
+      .post(`/api/v1/servers/${server.id}/invites`)
+      .set('Authorization', `Bearer ${ownerJwt}`)
+      .send({});
+    await request(app)
+      .post(`/api/v1/invites/${inv2.body.invite.code}/join`)
+      .set('Authorization', `Bearer ${memberJwt}`);
+
+    // Admin cannot kick owner
+    const kickOwner = await request(app)
+      .delete(`/api/v1/servers/${server.id}/members/u_owner`)
+      .set('Authorization', `Bearer ${adminJwt}`);
+    expect(kickOwner.status).toBe(403);
+
+    // Member cannot edit another user's message
+    const ownerMsg = await request(app)
+      .post(`/api/v1/channels/${server.channels[0]!.id}/messages`)
+      .set('Authorization', `Bearer ${ownerJwt}`)
+      .send({ content: 'owner text' });
+    const memberEdit = await request(app)
+      .patch(`/api/v1/messages/${ownerMsg.body.message.id}`)
+      .set('Authorization', `Bearer ${memberJwt}`)
+      .send({ content: 'hijacked' });
+    expect(memberEdit.status).toBe(403);
+
+    // Empty page on non-matching cursor returns [] and nextCursor: null
+    const emptyPage = await request(app)
+      .get(`/api/v1/channels/${server.channels[0]!.id}/messages?before=00000000000000000000000000&limit=1`)
+      .set('Authorization', `Bearer ${ownerJwt}`);
+    expect(emptyPage.status).toBe(200);
+    expect(emptyPage.body.messages).toEqual([]);
+    expect(emptyPage.body.nextCursor).toBeNull();
+  });
 });

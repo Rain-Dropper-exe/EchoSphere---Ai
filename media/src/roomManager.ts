@@ -143,10 +143,17 @@ export class RoomManager {
     const peer = this.getOrCreatePeer(room, userId);
 
     const transport = await room.router.createWebRtcTransport({
-      listenIps: [
+      // mediasoup v3.15+ uses `listenInfos` (replacing deprecated `listenIps`).
+      listenInfos: [
         {
+          protocol: 'udp',
           ip: mediaEnv.MEDIASOUP_LISTEN_IP,
-          announcedIp: mediaEnv.MEDIASOUP_ANNOUNCED_IP,
+          announcedAddress: mediaEnv.MEDIASOUP_ANNOUNCED_IP,
+        },
+        {
+          protocol: 'tcp',
+          ip: mediaEnv.MEDIASOUP_LISTEN_IP,
+          announcedAddress: mediaEnv.MEDIASOUP_ANNOUNCED_IP,
         },
       ],
       enableUdp: true,

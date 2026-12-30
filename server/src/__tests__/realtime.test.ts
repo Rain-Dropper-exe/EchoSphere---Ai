@@ -7,6 +7,10 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { EventBusClient } from '../events/eventBus.js';
 import type { PresenceRedisLike } from '../sockets/presence.js';
 
+vi.mock('../lib/prisma.js', () => ({
+  prisma: {},
+}));
+
 function createFakePresenceRedis(): PresenceRedisLike & {
   strings: Map<string, string>;
   ttls: Map<string, number>;
@@ -174,5 +178,15 @@ describe('V4 Real-time Event Bus & Multi-Tab Presence', () => {
       serverId: 'srv_1',
       channelId: 'ch_9',
     });
+  });
+
+  it('drops malformed domain event payloads safely and rejects empty socket tokens', async () => {
+    const { parseEventRecord } = await import('../events/eventBus.js');
+    expect(parseEventRecord(['payload', JSON.stringify({ type: 'unknown.event' })])).toBeNull();
+    expect(parseEventRecord(['type', 'message.created'])).toBeNull();
+
+    const { authenticateSocketToken } = await import('../sockets/socketServer.js');
+    await expect(authenticateSocketToken('')).rejects.toThrow('Missing authentication token');
+    await expect(authenticateSocketToken('not-a-valid-jwt')).rejects.toThrow();
   });
 });

@@ -9,7 +9,7 @@ import {
   type ChannelPublic,
   type VoiceParticipantState,
 } from '@discord/shared';
-import { useSocket } from '../../providers/SocketProvider';
+import { useSocket } from '../../providers/socketContext';
 
 interface VoiceChannelPaneProps {
   channel: ChannelPublic;
@@ -70,12 +70,26 @@ export default function VoiceChannelPane({
       );
     };
 
+    const onStateUpdated = (payload: {
+      channelId: string;
+      participant: VoiceParticipantState;
+    }) => {
+      if (payload.channelId !== channel.id) {
+        return;
+      }
+      setParticipants((prev) =>
+        prev.map((p) => (p.userId === payload.participant.userId ? payload.participant : p)),
+      );
+    };
+
     socket.on(VOICE_EVENTS.PARTICIPANTS, onParticipants);
     socket.on(VOICE_EVENTS.SPEAKING, onSpeaking);
+    socket.on(VOICE_EVENTS.STATE_UPDATED, onStateUpdated);
 
     return () => {
       socket.off(VOICE_EVENTS.PARTICIPANTS, onParticipants);
       socket.off(VOICE_EVENTS.SPEAKING, onSpeaking);
+      socket.off(VOICE_EVENTS.STATE_UPDATED, onStateUpdated);
     };
   }, [socket, channel.id]);
 

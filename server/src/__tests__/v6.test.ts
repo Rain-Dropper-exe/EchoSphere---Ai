@@ -253,4 +253,28 @@ describe('V6 Social & Search rules', () => {
     expect(gifRes.status).toBe(501);
     expect(gifRes.body.error.code).toBe('GIF_NOT_CONFIGURED');
   });
+
+  it('rejects self friend requests and duplicate friend requests', async () => {
+    const aliceJwt = signJwt({ sub: 'u_alice', username: 'alice', email: 'a@example.com' });
+
+    const selfReq = await request(app)
+      .post('/api/v1/friends/requests')
+      .set('Authorization', `Bearer ${aliceJwt}`)
+      .send({ username: 'alice' });
+    expect(selfReq.status).toBe(400);
+    expect(selfReq.body.error.code).toBe('INVALID_TARGET');
+
+    const okReq = await request(app)
+      .post('/api/v1/friends/requests')
+      .set('Authorization', `Bearer ${aliceJwt}`)
+      .send({ username: 'bob' });
+    expect(okReq.status).toBe(201);
+
+    const dupReq = await request(app)
+      .post('/api/v1/friends/requests')
+      .set('Authorization', `Bearer ${aliceJwt}`)
+      .send({ username: 'bob' });
+    expect(dupReq.status).toBe(400);
+    expect(dupReq.body.error.code).toBe('FRIENDSHIP_EXISTS');
+  });
 });

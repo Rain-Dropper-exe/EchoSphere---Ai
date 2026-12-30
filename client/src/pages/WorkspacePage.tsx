@@ -29,7 +29,7 @@ import SearchModal from '../components/workspace/SearchModal';
 import StatusModal from '../components/workspace/StatusModal';
 import VoiceChannelPane from '../components/workspace/VoiceChannelPane';
 import WebhooksModal from '../components/workspace/WebhooksModal';
-import { useSocket } from '../providers/SocketProvider';
+import { useSocket } from '../providers/socketContext';
 import ChannelSidebar from '../components/workspace/ChannelSidebar';
 import CreateServerModal from '../components/workspace/CreateServerModal';
 import InviteModal from '../components/workspace/InviteModal';

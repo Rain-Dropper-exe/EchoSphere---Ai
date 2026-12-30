@@ -2,12 +2,35 @@
 
 Last updated: 2026-12-30
 
-## Needs `pnpm install` (pending user return)
-Unsandboxed `pnpm.cmd install` prompts time out while the user is away. Once back, run `pnpm.cmd install` in `E:\Pro\Discord` to install these declared dependencies:
-- **V4 (`server/package.json`)**: `socket.io` (`^4.8.1`), `@socket.io/redis-adapter` (`^8.3.0`)
-- **V4 (`client/package.json`)**: `socket.io-client` (`^4.8.1`)
-- **V5 (`server/package.json`)**: `@aws-sdk/client-s3` (`^3.758.0`), `@aws-sdk/s3-request-presigner` (`^3.758.0`), `bullmq` (`^5.45.0`)
-- **V7 (`media/package.json`)**: `mediasoup` (`^3.15.6`), `express` (`^4.21.2`), `zod` (`^3.24.2`), `dotenv` (`^16.4.7`)
+## Full QA Verification (2026-12-31 — ALL Monorepo Checks GREEN)
+
+### Installed & Verified
+- **`pnpm.cmd install`**: **PASS** (exit 0, 19.5s, all 5 workspace projects, including `socket.io`, `@socket.io/redis-adapter`, `socket.io-client`, `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `bullmq`, and `mediasoup` with prebuilt `mediasoup-worker-3.40.0-win32-x64` binary).
+- **`pnpm.cmd --filter @discord/shared build`**: **PASS** (exit 0)
+- **`pnpm.cmd -r typecheck`**: **PASS** (exit 0 — `media`, `packages/shared`, `server`, `client` all 0 errors)
+- **`pnpm.cmd -r lint`**: **PASS** (exit 0 — `media`, `packages/shared`, `server`, `client` all **0 errors, 0 warnings**)
+- **`pnpm.cmd -r build`**: **PASS** (exit 0 — `media`, `packages/shared`, `server`, `client` all built cleanly)
+- **`pnpm.cmd -r test`**: **PASS** (exit 0 — `server`: **7/7 test files, 35/35 tests passed** in 3.01s)
+  - `health.test.ts`: 6/6 | `auth.test.ts`: 9/9 | `workspace.test.ts`: 4/4 | `realtime.test.ts`: 5/5 | `v5.test.ts`: 5/5 | `v6.test.ts`: 4/4 | `v7.test.ts`: 2/2
+
+### Real Bugs Caught & Fixed in QA Pass
+1. `media/src/roomManager.ts`: replaced deprecated `listenIps`/`announcedIp` (`mediasoup` v3.15+ `TS2353`) with `listenInfos` (`announcedAddress`).
+2. `media/src/server.ts`: upgraded `X-Media-Secret` check to `crypto.timingSafeEqual`.
+3. `server/src/__tests__/realtime.test.ts`: mocked Prisma so socket room/auth tests run without un-generated client.
+4. `client/src/components/workspace/VoiceChannelPane.tsx`: added missing `VOICE_EVENTS.STATE_UPDATED` listener + cleanup.
+5. `client/src/components/workspace/MessagePane.tsx`: cleared stale `replyTarget`, `draft`, `attachmentsByMessage`, `reactionsByMessage` on channel switch.
+6. `client/src/components/workspace/InviteModal.tsx`: cleared `setTimeout` on unmount.
+7. `client/src/providers/SocketProvider.tsx`: split `SocketContext` + `useSocket` into `socketContext.ts` (0 ESLint warnings).
+
+### Remaining Environment / Manual Steps
+- **`prisma generate`**: Blocked on sandbox (`ENOTFOUND binaries.prisma.sh`) and unsandboxed prompt timed out. Run locally with network: `pnpm.cmd --filter server exec prisma generate`.
+- **Docker**: Not installed on host (`docker compose config` unavailable); live Postgres/Redis/MinIO/BullMQ worker/mediasoup integration and `./scripts/verify.sh` remain UNVERIFIED at runtime.
+- **Unit tests use mocked Prisma/Redis**; `client/` & `packages/shared/` have no unit test suites yet.
+- **Optional keys**: `GOOGLE_*`, `GITHUB_*`, `TENOR_API_KEY` remain empty placeholders (`501` when unset).
+- **V7 client RTP**: `VoiceChannelPane.tsx` wires signaling only; live audio/video/screen share needs `mediasoup-client` + running `media/` container.
+- **Pending pushes**: Local `main` and tags `v1.0`–`v7.0` have not been pushed (`git push origin main --tags`).
+
+---
 
 ## V7 — Voice, Video, Screen Share & Custom Status (Phase 1 Complete, Tagged `v7.0`)
 

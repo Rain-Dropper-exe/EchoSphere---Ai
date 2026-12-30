@@ -1,6 +1,7 @@
 // Internal HTTP signaling control server for the standalone mediasoup SFU service.
 // Only the main `server/` process calls these routes (authenticated by `X-Media-Secret`).
 
+import crypto from 'node:crypto';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { mediaEnv } from './env.js';
 import { RoomManager } from './roomManager.js';
@@ -16,7 +17,13 @@ app.get('/health', (_req, res) => {
 
 function requireInternalSecret(req: Request, res: Response, next: NextFunction): void {
   const provided = req.headers['x-media-secret'];
-  if (provided !== mediaEnv.MEDIA_INTERNAL_SECRET) {
+  if (typeof provided !== 'string') {
+    res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid media secret' } });
+    return;
+  }
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(mediaEnv.MEDIA_INTERNAL_SECRET, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
     res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid media secret' } });
     return;
   }
