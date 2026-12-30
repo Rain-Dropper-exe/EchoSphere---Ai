@@ -1,0 +1,27 @@
+# .gitignore
+# Tells Git which files must never be committed (secrets, dependencies, build output, logs).
+
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+coverage/
+
+# Environment files with real secrets — only .env.example templates are committed
+.env
+.env.local
+.env.*.local
+!.env.example
+!*/.env.example
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
