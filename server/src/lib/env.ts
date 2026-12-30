@@ -40,6 +40,13 @@ const envSchema = z.object({
   GITHUB_CLIENT_ID: z.string().optional(),
   GITHUB_CLIENT_SECRET: z.string().optional(),
   GITHUB_CALLBACK_URL: z.string().url().optional(),
+
+  // V4: Enable Socket.IO Redis adapter for sharing rooms across multiple server instances.
+  // Toggle to "false" for the V4 break-it exercise with two server containers.
+  SOCKET_REDIS_ADAPTER: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
 });
 
 const parsed = envSchema.safeParse(process.env);

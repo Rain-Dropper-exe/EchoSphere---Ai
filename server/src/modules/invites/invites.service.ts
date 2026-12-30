@@ -8,6 +8,7 @@ import type {
   ServerRole,
   ServerSummary,
 } from '@discord/shared';
+import { emitDomainEventSafely } from '../../events/eventBus.js';
 import { createId } from '../../lib/id.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
@@ -129,6 +130,27 @@ export async function joinByInviteCode(code: string, userId: string): Promise<Se
       data: { uses: { increment: 1 } },
     }),
   ]);
+
+  const joiningUser = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { username: true, isBot: true },
+  });
+  if (joiningUser) {
+    emitDomainEventSafely({
+      type: 'member.joined',
+      occurredAt: new Date().toISOString(),
+      payload: {
+        serverId: invite.serverId,
+        member: {
+          userId,
+          username: joiningUser.username,
+          isBot: joiningUser.isBot,
+          role: 'MEMBER',
+          joinedAt: new Date().toISOString(),
+        },
+      },
+    });
+  }
 
   return {
     id: invite.server.id,

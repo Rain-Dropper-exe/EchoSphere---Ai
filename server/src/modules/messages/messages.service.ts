@@ -9,6 +9,7 @@ import {
   type MessagePublic,
   type SendMessageRequest,
 } from '@discord/shared';
+import { emitDomainEventSafely } from '../../events/eventBus.js';
 import { createId } from '../../lib/id.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
@@ -112,7 +113,13 @@ export async function sendMessage(
     },
   });
 
-  return toMessagePublic(created);
+  const message = toMessagePublic(created);
+  emitDomainEventSafely({
+    type: 'message.created',
+    occurredAt: new Date().toISOString(),
+    payload: { serverId: channel.serverId, message },
+  });
+  return message;
 }
 
 export async function editMessage(
@@ -145,7 +152,13 @@ export async function editMessage(
     },
   });
 
-  return toMessagePublic(updated);
+  const message = toMessagePublic(updated);
+  emitDomainEventSafely({
+    type: 'message.updated',
+    occurredAt: new Date().toISOString(),
+    payload: { serverId: existing.channel.serverId, message },
+  });
+  return message;
 }
 
 export async function deleteMessage(messageId: string, userId: string): Promise<void> {
@@ -174,5 +187,14 @@ export async function deleteMessage(messageId: string, userId: string): Promise<
   await prisma.message.update({
     where: { id: messageId },
     data: { deletedAt: new Date() },
+  });
+  emitDomainEventSafely({
+    type: 'message.deleted',
+    occurredAt: new Date().toISOString(),
+    payload: {
+      serverId: existing.channel.serverId,
+      channelId: existing.channelId,
+      messageId,
+    },
   });
 }

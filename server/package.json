@@ -16,9 +16,13 @@
     "prisma:studio": "prisma studio"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.758.0",
+    "@aws-sdk/s3-request-presigner": "^3.758.0",
     "@discord/shared": "workspace:*",
     "@prisma/client": "^6.4.1",
+    "@socket.io/redis-adapter": "^8.3.0",
     "bcryptjs": "^3.0.3",
+    "bullmq": "^5.45.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
@@ -30,6 +34,7 @@
     "passport-google-oauth20": "^2.0.0",
     "pino": "^9.6.0",
     "pino-http": "^10.4.0",
+    "socket.io": "^4.8.1",
     "ulid": "^3.0.2",
     "zod": "^3.24.2"
   },

@@ -325,7 +325,12 @@ const fakePrisma = {
 
 vi.mock('../lib/prisma.js', () => ({ prisma: fakePrisma }));
 vi.mock('../lib/redis.js', () => ({
-  redis: { ping: async () => 'PONG', on: () => undefined },
+  redis: {
+    ping: async () => 'PONG',
+    on: () => undefined,
+    xadd: async () => '1-0',
+    duplicate: () => ({ xread: async () => null, on: () => undefined, quit: async () => 'OK' }),
+  },
 }));
 
 describe('V3 Workspace API (RBAC, pagination, soft delete, bots)', () => {

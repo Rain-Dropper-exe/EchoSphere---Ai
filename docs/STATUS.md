@@ -2,6 +2,40 @@
 
 Last updated: 2026-12-30
 
+## Needs `pnpm install` (pending user return)
+Unsandboxed `pnpm.cmd install` prompts time out while the user is away. Once back, run `pnpm.cmd install` in `E:\Pro\Discord` to install these declared dependencies:
+- **V4 (`server/package.json`)**: `socket.io` (`^4.8.1`), `@socket.io/redis-adapter` (`^8.3.0`)
+- **V4 (`client/package.json`)**: `socket.io-client` (`^4.8.1`)
+
+## V4 — Real-time Socket.IO, Presence & Event Bus (Reviewed & Tagged `v4.0`)
+
+### What Works (Static Review by `@reviewer` in #35)
+- **Checks**:
+  - `pnpm.cmd --filter @discord/shared build` & `typecheck`: PASS (exit 0)
+  - `pnpm.cmd -r lint`: PASS (exit 0 — `packages/shared`, `server`, `client` all Done; 1 non-blocking `react-refresh/only-export-components` warning in `SocketProvider.tsx`)
+  - `pnpm.cmd -r typecheck`: 0 code errors (only `TS2307` for uninstalled `socket.io`, `@socket.io/redis-adapter`, `socket.io-client`)
+  - `pnpm.cmd -r test`: 16/17 tests PASS (`health` 2/2, `auth` 8/8, `workspace` 3/3, `realtime` 3/4 — 1 failure solely due to uninstalled `@socket.io/redis-adapter`)
+- **Scope & Design**:
+  - Socket.IO attached to Express HTTP server with JWT + `Bot <token>` handshake auth, `user:`/`server:`/`channel:` rooms with membership checks, optional Redis adapter gated by `SOCKET_REDIS_ADAPTER`.
+  - Redis Stream `events` bus (`publishEvent`, `XREAD BLOCK` consumer) wired to messages, channels, invites, servers.
+  - Multi-tab presence with heartbeat TTL, per-server online sets, 5s typing TTL, graceful `SIGTERM`/`SIGINT` shutdown.
+  - React `SocketProvider` replacing 5s polling, live message/channel/member updates, presence dots, typing indicator, reconnect cursor catch-up.
+  - `docker-compose.yml` includes `server2` under `profiles: ["scale"]` on host port `3002`.
+  - `docs/plans/V4.md` and `docs/explained/V4.md` complete.
+
+### UNVERIFIED at Runtime
+- Needs `pnpm.cmd install` for V4 socket packages, then re-run `pnpm.cmd -r typecheck` and `pnpm.cmd -r test` (expected 17/17 green).
+- **Docker**: Unavailable on host (`docker compose config` -> `DOCKER_UNAVAILABLE`; live Redis adapter / 2-instance scaling exercise unverified).
+- **Prisma Client regeneration**: `prisma generate` still needs to run once with network (or inside Docker build).
+
+### Verification Command
+Once dependencies are installed and Docker Desktop is running:
+```bash
+./scripts/verify.sh
+```
+
+---
+
 ## V3 — Servers, Channels, Messages, RBAC, Invites & Bots (Reviewed & Tagged `v3.0`)
 
 ### What Works (Verified by `@reviewer` in #23)

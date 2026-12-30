@@ -18,4 +18,20 @@ export const redisKeys = {
 
   // Simple fixed-window IP rate limit counter for auth routes (TTL: window seconds).
   rateLimitAuth: (action: string, ip: string) => `rl:auth:${action}:${ip}`,
+
+  // V4 Redis Stream carrying typed domain events (message.created, member.joined, ...).
+  // Inspect in redis-cli with: XRANGE events - +
+  eventsStream: 'events',
+
+  // V4 Presence: per-tab heartbeat key (TTL: 35s). Keeps multi-tab online status accurate.
+  presenceTab: (userId: string, socketId: string) => `presence:tab:${userId}:${socketId}`,
+
+  // V4 Presence: Redis Set of active socketIds for a user (TTL: 60s safety net).
+  presenceSockets: (userId: string) => `presence:sockets:${userId}`,
+
+  // V4 Presence: Redis Set of currently online userIds inside a server.
+  presenceServer: (serverId: string) => `presence:server:${serverId}`,
+
+  // V4 Typing indicator key (TTL: 5s).
+  typing: (channelId: string, userId: string) => `typing:${channelId}:${userId}`,
 } as const;

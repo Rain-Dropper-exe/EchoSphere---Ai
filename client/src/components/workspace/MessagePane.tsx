@@ -1,17 +1,20 @@
 // client/src/components/workspace/MessagePane.tsx
-// Main chat area for the selected TEXT channel.
-// Polls GET /api/v1/channels/:channelId/messages every 5s (replaced by Socket.IO in V4),
-// supports cursor pagination ("Load older"), sending, author-only editing, and RBAC delete.
+// Main chat area for the selected TEXT channel powered by V4 Socket.IO real-time events.
+// Joins channel:<id> room, receives live message/typing updates, refetches missed messages on
+// reconnect using cursor pagination, and keeps mutations on REST.
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   EditMessageRequestSchema,
   MESSAGE_PAGE_DEFAULT_LIMIT,
+  SOCKET_EVENTS,
   SendMessageRequestSchema,
   hasPermission,
   type ChannelPublic,
+  type DomainEvent,
   type MessagePublic,
   type ServerRole,
+  type TypingUpdatePayload,
 } from '@discord/shared';
 import {
   deleteMessageApi,
@@ -19,9 +22,10 @@ import {
   listMessagesApi,
   sendMessageApi,
 } from '../../lib/workspaceApi';
+import { useSocket } from '../../providers/SocketProvider';
 
-// V3 uses 5-second REST polling before Socket.IO arrives in V4.
-const MESSAGE_POLL_INTERVAL_MS = 5000;
+// Throttle outgoing typing:start events so every keystroke does not hit Socket.IO + Redis.
+const TYPING_EMIT_THROTTLE_MS = 2000;
 
 interface MessagePaneProps {
   channel: ChannelPublic;
@@ -29,7 +33,14 @@ interface MessagePaneProps {
   currentUserId: string;
 }
 
+type ActiveTyper = {
+  username: string;
+  expiresAt: number;
+};
+
 export default function MessagePane({ channel, myRole, currentUserId }: MessagePaneProps) {
+  const { socket, isConnected, reconnectCount } = useSocket();
+
   const [messages, setMessages] = useState<MessagePublic[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -41,6 +52,9 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
+
+  const [typingUsers, setTypingUsers] = useState<Map<string, ActiveTyper>>(new Map());
+  const lastTypingEmitRef = useRef<number>(0);
 
   const canDeleteAny = hasPermission(myRole, 'message:delete_any');
 
@@ -57,7 +71,6 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
           if (showSpinner || prev.length === 0) {
             return chronological;
           }
-          // Merge latest page into existing loaded history so older paginated messages stay visible.
           const latestMap = new Map(chronological.map((m) => [m.id, m]));
           const olderKept = prev.filter((m) => !latestMap.has(m.id));
           return [...olderKept, ...chronological].sort((a, b) => a.id.localeCompare(b.id));
@@ -77,20 +90,118 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
     [channel.id],
   );
 
+  // Initial channel load.
   useEffect(() => {
     setMessages([]);
     setNextCursor(null);
     setEditingId(null);
+    setTypingUsers(new Map());
     void fetchLatest(true);
+  }, [fetchLatest]);
 
-    const timer = window.setInterval(() => {
+  // After a socket reconnect, refetch latest page via REST to catch up on missed messages.
+  useEffect(() => {
+    if (reconnectCount > 0) {
       void fetchLatest(false);
-    }, MESSAGE_POLL_INTERVAL_MS);
+    }
+  }, [reconnectCount, fetchLatest]);
+
+  // Join/leave channel room and subscribe to live message & typing events.
+  useEffect(() => {
+    if (!socket) {
+      return;
+    }
+
+    socket.emit(SOCKET_EVENTS.CHANNEL_JOIN, { channelId: channel.id });
+
+    const onMessageCreated = (event: Extract<DomainEvent, { type: 'message.created' }>) => {
+      const incoming = event.payload.message;
+      if (incoming.channelId !== channel.id) {
+        return;
+      }
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === incoming.id)) {
+          return prev;
+        }
+        return [...prev, incoming].sort((a, b) => a.id.localeCompare(b.id));
+      });
+    };
+
+    const onMessageUpdated = (event: Extract<DomainEvent, { type: 'message.updated' }>) => {
+      const updated = event.payload.message;
+      if (updated.channelId !== channel.id) {
+        return;
+      }
+      setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+    };
+
+    const onMessageDeleted = (event: Extract<DomainEvent, { type: 'message.deleted' }>) => {
+      if (event.payload.channelId !== channel.id) {
+        return;
+      }
+      setMessages((prev) => prev.filter((m) => m.id !== event.payload.messageId));
+    };
+
+    const onTypingUpdate = (payload: TypingUpdatePayload) => {
+      if (payload.channelId !== channel.id || payload.userId === currentUserId) {
+        return;
+      }
+      setTypingUsers((prev) => {
+        const next = new Map(prev);
+        next.set(payload.userId, {
+          username: payload.username,
+          expiresAt: payload.expiresAt,
+        });
+        return next;
+      });
+    };
+
+    socket.on(SOCKET_EVENTS.MESSAGE_CREATED, onMessageCreated);
+    socket.on(SOCKET_EVENTS.MESSAGE_UPDATED, onMessageUpdated);
+    socket.on(SOCKET_EVENTS.MESSAGE_DELETED, onMessageDeleted);
+    socket.on(SOCKET_EVENTS.TYPING_UPDATE, onTypingUpdate);
 
     return () => {
-      window.clearInterval(timer);
+      socket.emit(SOCKET_EVENTS.CHANNEL_LEAVE, { channelId: channel.id });
+      socket.off(SOCKET_EVENTS.MESSAGE_CREATED, onMessageCreated);
+      socket.off(SOCKET_EVENTS.MESSAGE_UPDATED, onMessageUpdated);
+      socket.off(SOCKET_EVENTS.MESSAGE_DELETED, onMessageDeleted);
+      socket.off(SOCKET_EVENTS.TYPING_UPDATE, onTypingUpdate);
     };
-  }, [fetchLatest]);
+  }, [socket, channel.id, currentUserId]);
+
+  // Periodically prune expired typing indicators.
+  useEffect(() => {
+    if (typingUsers.size === 0) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setTypingUsers((prev) => {
+        let changed = false;
+        const next = new Map(prev);
+        for (const [id, info] of next.entries()) {
+          if (info.expiresAt <= now) {
+            next.delete(id);
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [typingUsers.size]);
+
+  const emitTypingIfNeeded = () => {
+    if (!socket || !isConnected) {
+      return;
+    }
+    const now = Date.now();
+    if (now - lastTypingEmitRef.current >= TYPING_EMIT_THROTTLE_MS) {
+      lastTypingEmitRef.current = now;
+      socket.emit(SOCKET_EVENTS.TYPING_START, { channelId: channel.id });
+    }
+  };
 
   const handleLoadOlder = async () => {
     if (!nextCursor || isLoadingOlder) {
@@ -128,7 +239,13 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
     setError(null);
     try {
       const created = await sendMessageApi(channel.id, parsed.data);
-      setMessages((prev) => [...prev, created]);
+      // Deduplicate in case message.created arrived over Socket.IO before the REST response resolved.
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === created.id)) {
+          return prev;
+        }
+        return [...prev, created];
+      });
       setDraft('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send message.');
@@ -164,6 +281,16 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
     }
   };
 
+  const activeTyperNames = Array.from(typingUsers.values()).map((t) => t.username);
+  const typingLabel =
+    activeTyperNames.length === 1
+      ? `${activeTyperNames[0]} is typing…`
+      : activeTyperNames.length === 2
+        ? `${activeTyperNames[0]} and ${activeTyperNames[1]} are typing…`
+        : activeTyperNames.length > 2
+          ? 'Several people are typing…'
+          : '';
+
   return (
     <section className="flex min-w-0 flex-1 flex-col bg-[#313338]">
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-[#1e1f22] px-4">
@@ -173,7 +300,17 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
           </span>
           <h1 className="truncate text-sm font-semibold text-[#f2f3f5]">{channel.name}</h1>
         </div>
-        <span className="text-[11px] text-[#949ba4]">Auto-refresh: 5s</span>
+        <span
+          className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${
+            isConnected ? 'text-[#23a55a]' : 'text-[#f0b232]'
+          }`}
+        >
+          <span
+            className={`h-2 w-2 rounded-full ${isConnected ? 'bg-[#23a55a]' : 'bg-[#f0b232]'}`}
+            aria-hidden="true"
+          />
+          {isConnected ? 'Live' : 'Reconnecting…'}
+        </span>
       </header>
 
       <div className="flex-1 overflow-y-auto px-4 py-4">
@@ -318,12 +455,17 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
         )}
       </div>
 
-      <form onSubmit={(e) => void handleSend(e)} className="shrink-0 px-4 pb-5 pt-2">
+      <form onSubmit={(e) => void handleSend(e)} className="shrink-0 px-4 pb-2 pt-2">
         <div className="flex items-center gap-2 rounded-lg bg-[#383a40] px-3 py-2">
           <input
             type="text"
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              if (e.target.value.trim().length > 0) {
+                emitTypingIfNeeded();
+              }
+            }}
             placeholder={`Message #${channel.name}`}
             aria-label={`Message #${channel.name}`}
             className="flex-1 bg-transparent text-sm text-[#f2f3f5] placeholder-[#80848e] outline-none"
@@ -336,6 +478,9 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
             {isSending ? 'Sending…' : 'Send'}
           </button>
         </div>
+        <p className="mt-1 h-4 px-1 text-[11px] text-[#949ba4]" aria-live="polite">
+          {typingLabel}
+        </p>
       </form>
     </section>
   );

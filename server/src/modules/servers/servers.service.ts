@@ -10,6 +10,7 @@ import type {
   ServerRole,
   ServerSummary,
 } from '@discord/shared';
+import { emitDomainEventSafely } from '../../events/eventBus.js';
 import { createId } from '../../lib/id.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
@@ -182,6 +183,11 @@ export async function leaveServer(serverId: string, userId: string, role: Server
   await prisma.serverMember.delete({
     where: { serverId_userId: { serverId, userId } },
   });
+  emitDomainEventSafely({
+    type: 'member.left',
+    occurredAt: new Date().toISOString(),
+    payload: { serverId, userId },
+  });
 }
 
 export async function kickMember(
@@ -214,6 +220,11 @@ export async function kickMember(
 
   await prisma.serverMember.delete({
     where: { serverId_userId: { serverId, userId: targetUserId } },
+  });
+  emitDomainEventSafely({
+    type: 'member.left',
+    occurredAt: new Date().toISOString(),
+    payload: { serverId, userId: targetUserId },
   });
 }
 

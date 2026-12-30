@@ -4,7 +4,16 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { ChannelPublic, ServerMemberPublic, ServerSummary } from '@discord/shared';
+import {
+  SOCKET_EVENTS,
+  type ChannelPublic,
+  type DomainEvent,
+  type PresenceListResponse,
+  type PresenceUpdatePayload,
+  type ServerMemberPublic,
+  type ServerSummary,
+} from '@discord/shared';
+import { useSocket } from '../providers/SocketProvider';
 import ChannelSidebar from '../components/workspace/ChannelSidebar';
 import CreateServerModal from '../components/workspace/CreateServerModal';
 import InviteModal from '../components/workspace/InviteModal';
@@ -33,10 +42,12 @@ export default function WorkspacePage() {
 
   const user = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
+  const { socket, isConnected } = useSocket();
 
   const [servers, setServers] = useState<ServerSummary[]>([]);
   const [channels, setChannels] = useState<ChannelPublic[]>([]);
   const [members, setMembers] = useState<ServerMemberPublic[]>([]);
+  const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [isLoadingServers, setIsLoadingServers] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -111,10 +122,115 @@ export default function WorkspacePage() {
     if (!routeServerId) {
       setChannels([]);
       setMembers([]);
+      setOnlineUserIds(new Set());
       return;
     }
     void loadServerContext(routeServerId);
   }, [routeServerId, loadServerContext]);
+
+  // Real-time presence + channel/member updates for the active server.
+  useEffect(() => {
+    if (!socket || !routeServerId) {
+      return;
+    }
+
+    if (isConnected) {
+      socket.emit(
+        SOCKET_EVENTS.PRESENCE_LIST,
+        { serverId: routeServerId },
+        (response: PresenceListResponse) => {
+          if (response?.serverId === routeServerId) {
+            setOnlineUserIds(new Set(response.onlineUserIds));
+          }
+        },
+      );
+    }
+
+    const onPresenceUpdate = (payload: PresenceUpdatePayload) => {
+      if (payload.serverId !== routeServerId) {
+        return;
+      }
+      setOnlineUserIds((prev) => {
+        const next = new Set(prev);
+        if (payload.status === 'online') {
+          next.add(payload.userId);
+        } else {
+          next.delete(payload.userId);
+        }
+        return next;
+      });
+    };
+
+    const onChannelCreated = (event: Extract<DomainEvent, { type: 'channel.created' }>) => {
+      if (event.payload.channel.serverId !== routeServerId) {
+        return;
+      }
+      setChannels((prev) => {
+        if (prev.some((c) => c.id === event.payload.channel.id)) {
+          return prev;
+        }
+        return [...prev, event.payload.channel].sort((a, b) => a.position - b.position);
+      });
+    };
+
+    const onChannelUpdated = (event: Extract<DomainEvent, { type: 'channel.updated' }>) => {
+      if (event.payload.channel.serverId !== routeServerId) {
+        return;
+      }
+      setChannels((prev) =>
+        prev
+          .map((c) => (c.id === event.payload.channel.id ? event.payload.channel : c))
+          .sort((a, b) => a.position - b.position),
+      );
+    };
+
+    const onChannelDeleted = (event: Extract<DomainEvent, { type: 'channel.deleted' }>) => {
+      if (event.payload.serverId !== routeServerId) {
+        return;
+      }
+      setChannels((prev) => prev.filter((c) => c.id !== event.payload.channelId));
+    };
+
+    const onMemberJoined = (event: Extract<DomainEvent, { type: 'member.joined' }>) => {
+      if (event.payload.serverId !== routeServerId) {
+        return;
+      }
+      setMembers((prev) => {
+        if (prev.some((m) => m.userId === event.payload.member.userId)) {
+          return prev;
+        }
+        return [...prev, event.payload.member];
+      });
+    };
+
+    const onMemberLeft = (event: Extract<DomainEvent, { type: 'member.left' }>) => {
+      if (event.payload.serverId !== routeServerId) {
+        return;
+      }
+      setMembers((prev) => prev.filter((m) => m.userId !== event.payload.userId));
+      setOnlineUserIds((prev) => {
+        const next = new Set(prev);
+        next.delete(event.payload.userId);
+        return next;
+      });
+    };
+
+    socket.on(SOCKET_EVENTS.PRESENCE_UPDATE, onPresenceUpdate);
+    socket.on(SOCKET_EVENTS.CHANNEL_CREATED, onChannelCreated);
+    socket.on(SOCKET_EVENTS.CHANNEL_UPDATED, onChannelUpdated);
+    socket.on(SOCKET_EVENTS.CHANNEL_DELETED, onChannelDeleted);
+    socket.on(SOCKET_EVENTS.MEMBER_JOINED, onMemberJoined);
+    socket.on(SOCKET_EVENTS.MEMBER_LEFT, onMemberLeft);
+
+    return () => {
+      socket.off(SOCKET_EVENTS.PRESENCE_UPDATE, onPresenceUpdate);
+      socket.off(SOCKET_EVENTS.CHANNEL_CREATED, onChannelCreated);
+      socket.off(SOCKET_EVENTS.CHANNEL_UPDATED, onChannelUpdated);
+      socket.off(SOCKET_EVENTS.CHANNEL_DELETED, onChannelDeleted);
+      socket.off(SOCKET_EVENTS.MEMBER_JOINED, onMemberJoined);
+      socket.off(SOCKET_EVENTS.MEMBER_LEFT, onMemberLeft);
+    };
+  }, [socket, isConnected, routeServerId]);
 
   const handleCreateServer = async (name: string) => {
     const created = await createServerApi({ name });
@@ -279,6 +395,7 @@ export default function WorkspacePage() {
       {activeServer && user && (
         <MemberList
           members={members}
+          onlineUserIds={onlineUserIds}
           myRole={activeServer.role}
           currentUserId={user.id}
           onKickMember={handleKickMember}

@@ -35,6 +35,12 @@ export default defineConfig(({ mode }) => {
           target: proxyTarget,
           changeOrigin: true,
         },
+        // Socket.IO upgrades HTTP requests to WebSockets under /socket.io, so ws: true is required.
+        '/socket.io': {
+          target: proxyTarget,
+          changeOrigin: true,
+          ws: true,
+        },
         '/health': {
           target: proxyTarget,
           changeOrigin: true,

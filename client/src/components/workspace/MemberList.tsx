@@ -6,6 +6,7 @@ import { hasPermission, type ServerMemberPublic, type ServerRole } from '@discor
 
 interface MemberListProps {
   members: ServerMemberPublic[];
+  onlineUserIds: Set<string>;
   myRole: ServerRole;
   currentUserId: string;
   onKickMember: (userId: string) => Promise<void>;
@@ -20,6 +21,7 @@ const ROLE_SECTIONS: Array<{ role: ServerRole; label: string }> = [
 
 export default function MemberList({
   members,
+  onlineUserIds,
   myRole,
   currentUserId,
   onKickMember,
@@ -44,20 +46,32 @@ export default function MemberList({
               {group.map((member) => {
                 const isSelf = member.userId === currentUserId;
                 const isOwner = member.role === 'OWNER';
+                const isOnline = onlineUserIds.has(member.userId);
                 const showKick = canKick && !isSelf && !isOwner;
                 const showRoleToggle = canChangeRole && !isSelf && !isOwner;
 
                 return (
                   <li
                     key={member.userId}
-                    className="group flex items-center justify-between gap-2 rounded px-1.5 py-1 hover:bg-[#35373c]"
+                    className={`group flex items-center justify-between gap-2 rounded px-1.5 py-1 hover:bg-[#35373c] ${
+                      isOnline ? 'opacity-100' : 'opacity-60'
+                    }`}
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      <div
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#3f4147] text-[10px] font-semibold text-[#f2f3f5]"
-                        aria-hidden="true"
-                      >
-                        {member.username.slice(0, 2).toUpperCase()}
+                      <div className="relative shrink-0">
+                        <div
+                          className="flex h-7 w-7 items-center justify-center rounded-full bg-[#3f4147] text-[10px] font-semibold text-[#f2f3f5]"
+                          aria-hidden="true"
+                        >
+                          {member.username.slice(0, 2).toUpperCase()}
+                        </div>
+                        <span
+                          title={isOnline ? 'Online' : 'Offline'}
+                          aria-label={isOnline ? 'Online' : 'Offline'}
+                          className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#2b2d31] ${
+                            isOnline ? 'bg-[#23a55a]' : 'bg-[#80848e]'
+                          }`}
+                        />
                       </div>
                       <span className="truncate text-sm text-[#dbdee1]">{member.username}</span>
                       {member.isBot && (

@@ -7,6 +7,7 @@ import {
   type CreateChannelRequest,
   type RenameChannelRequest,
 } from '@discord/shared';
+import { emitDomainEventSafely } from '../../events/eventBus.js';
 import { createId } from '../../lib/id.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
@@ -62,7 +63,13 @@ export async function createChannel(
     },
   });
 
-  return toChannelPublic(created);
+  const channel = toChannelPublic(created);
+  emitDomainEventSafely({
+    type: 'channel.created',
+    occurredAt: new Date().toISOString(),
+    payload: { channel },
+  });
+  return channel;
 }
 
 export async function renameChannel(
@@ -88,7 +95,13 @@ export async function renameChannel(
     data: { name: input.name },
   });
 
-  return toChannelPublic(updated);
+  const updatedChannel = toChannelPublic(updated);
+  emitDomainEventSafely({
+    type: 'channel.updated',
+    occurredAt: new Date().toISOString(),
+    payload: { channel: updatedChannel },
+  });
+  return updatedChannel;
 }
 
 export async function reorderChannels(
@@ -121,4 +134,9 @@ export async function deleteChannel(channelId: string, userId: string): Promise<
   }
 
   await prisma.channel.delete({ where: { id: channelId } });
+  emitDomainEventSafely({
+    type: 'channel.deleted',
+    occurredAt: new Date().toISOString(),
+    payload: { serverId: channel.serverId, channelId },
+  });
 }

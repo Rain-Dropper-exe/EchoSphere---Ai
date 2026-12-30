@@ -70,6 +70,8 @@ services:
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       GITHUB_CALLBACK_URL: ${GITHUB_CALLBACK_URL:-http://localhost:3001/api/v1/auth/github/callback}
+      # V4: toggle Socket.IO Redis adapter (set to false to test cross-instance failure mode).
+      SOCKET_REDIS_ADAPTER: ${SOCKET_REDIS_ADAPTER:-true}
     ports:
       - '${SERVER_PORT:-3001}:3001'
     # depends_on + condition: service_healthy waits until Postgres and Redis pass their healthchecks.
@@ -85,6 +87,57 @@ services:
       - ./server/prisma:/app/server/prisma
       - ./packages/shared/src:/app/packages/shared/src
     # Uses Node 22's built-in fetch so we don't need to install curl in the Alpine image.
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - app_network
+
+  # V4 scaling exercise: optional second API + Socket.IO instance on host port 3002.
+  # Start with: docker compose --profile scale up --build
+  server2:
+    profiles: ['scale']
+    build:
+      context: .
+      dockerfile: infra/docker/server.Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 3001
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://discord:discord_dev_password@postgres:5432/discord_dev?schema=public}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      SERVER_URL: ${SERVER2_URL:-http://localhost:3002}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change_me_to_a_long_random_dev_secret_at_least_32_chars}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_CALLBACK_URL: ${GOOGLE_CALLBACK_URL:-http://localhost:3001/api/v1/auth/google/callback}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GITHUB_CALLBACK_URL: ${GITHUB_CALLBACK_URL:-http://localhost:3001/api/v1/auth/github/callback}
+      SOCKET_REDIS_ADAPTER: ${SOCKET_REDIS_ADAPTER:-true}
+    ports:
+      - '${SERVER2_PORT:-3002}:3001'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./server/src:/app/server/src
+      - ./server/prisma:/app/server/prisma
+      - ./packages/shared/src:/app/packages/shared/src
     healthcheck:
       test:
         [
