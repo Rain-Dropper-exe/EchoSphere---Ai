@@ -23,9 +23,9 @@ import {
 } from '@echosphere/shared';
 import AppCommandPalette from '../components/shell/AppCommandPalette';
 import CallBar from '../components/shell/CallBar';
+import ContextSidebar from '../components/shell/ContextSidebar';
 import MobileTabBar from '../components/shell/MobileTabBar';
-import RoomPillStrip from '../components/shell/RoomPillStrip';
-import StudioHeader from '../components/shell/StudioHeader';
+import SpaceTabsHeader from '../components/shell/SpaceTabsHeader';
 import AddFriendDialog from '../components/workspace/AddFriendDialog';
 import CreateServerModal from '../components/workspace/CreateServerModal';
 import HomeCanvas from '../components/workspace/HomeCanvas';
@@ -86,6 +86,7 @@ export default function WorkspacePage() {
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [isLoadingSpaces, setIsLoadingSpaces] = useState(true);
 
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isPeopleOpen, setIsPeopleOpen] = useState(false);
   const [splitRoomId, setSplitRoomId] = useState<string | null>(null);
   const [mobileSpacesOpen, setMobileSpacesOpen] = useState(false);
@@ -435,17 +436,19 @@ export default function WorkspacePage() {
     : null;
 
   return (
-    <div className="es-studio-backdrop flex h-screen w-screen flex-col gap-2.5 overflow-hidden p-2 text-text md:gap-3 md:p-3.5">
-      {/* Sleek Floating Top Navigation Deck (zero vertical left rail!) */}
-      <StudioHeader
+    <div className="es-studio-backdrop flex h-screen w-screen flex-col overflow-hidden text-text">
+      {/* Top Chrome-Style Space Tabs Bar (every Space gets first-class tab significance!) */}
+      <SpaceTabsHeader
         spaces={spaces}
         activeSpace={activeSpace}
         isHomeRoute={isHomeRoute}
+        isSidebarOpen={isSidebarOpen}
         user={user}
         myStatus={myStatus}
         unreadNotifications={unreadNotifications}
         isPeopleOpen={isPeopleOpen}
         isSplitActive={Boolean(splitRoom)}
+        onToggleSidebar={() => setIsSidebarOpen((v) => !v)}
         onGoHome={() => navigate('/home')}
         onSelectSpace={(id) => navigate(`/s/${id}`)}
         onOpenCreateSpace={() => setShowCreateSpace(true)}
@@ -462,26 +465,38 @@ export default function WorkspacePage() {
         onLogout={handleLogout}
       />
 
-      {/* Horizontal Scrollable Room Pill Strip (zero inline delete traps!) */}
-      <RoomPillStrip
-        space={activeSpace}
-        rooms={rooms}
-        activeRoomId={activeRoom?.id ?? null}
-        isHomeRoute={isHomeRoute}
-        participantsByChannel={participantsByChannel}
-        onGoHome={() => navigate('/home')}
-        onSelectRoom={(roomId) => {
-          if (activeSpace) navigate(`/s/${activeSpace.id}/r/${roomId}`);
-        }}
-        onCreateRoom={handleCreateRoom}
-        onOpenInvites={() => setShowInvites(true)}
-        onOpenSpaceSettings={(tab = 'overview') => {
-          if (activeSpace) navigate(`/s/${activeSpace.id}/settings/${tab}`);
-        }}
-      />
+      {/* Body: Contextual Left Sidebar (Rooms/Voices in Spaces; Friends/DMs in Home) + Main Stage */}
+      <div className="flex min-h-0 flex-1 overflow-hidden border-t border-border bg-bg">
+        {isSidebarOpen && (
+          <div className="hidden h-full shrink-0 md:flex">
+            <ContextSidebar
+              mode={isHomeRoute ? 'home' : 'space'}
+              space={isHomeRoute ? null : activeSpace}
+              rooms={rooms}
+              dms={dms}
+              activeRoomId={isDmRoute ? (activeDm?.id ?? null) : (activeRoom?.id ?? null)}
+              participantsByChannel={participantsByChannel}
+              friendsRefreshSignal={homeRefreshSignal}
+              user={user}
+              myStatus={myStatus}
+              onSelectRoom={(roomId) => {
+                if (activeSpace) navigate(`/s/${activeSpace.id}/r/${roomId}`);
+              }}
+              onSelectDm={handleOpenDm}
+              onCreateRoom={handleCreateRoom}
+              onOpenAddFriend={() => setShowAddFriend(true)}
+              onOpenInvites={() => setShowInvites(true)}
+              onOpenSpaceSettings={(tab = 'rooms') => {
+                if (activeSpace) navigate(`/s/${activeSpace.id}/settings/${tab}`);
+              }}
+              onOpenStatus={() => setShowStatus(true)}
+              onLogout={handleLogout}
+            />
+          </div>
+        )}
 
-      {/* Sculpted Floating Card Stage */}
-      <main className="relative flex min-h-0 flex-1 gap-3 overflow-hidden">
+        {/* Main Canvas Stage */}
+        <main className="relative flex min-w-0 flex-1 gap-3 overflow-hidden p-2 md:p-3">
         {isHomeRoute && !isDmRoute ? (
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[22px] border border-border/60 bg-bg/55 shadow-card backdrop-blur-sm">
             <HomeCanvas
@@ -600,7 +615,8 @@ export default function WorkspacePage() {
             )}
           </div>
         )}
-      </main>
+        </main>
+      </div>
 
       {/* Mobile bottom tab bar (<768px) */}
       <MobileTabBar
