@@ -28,6 +28,7 @@ import {
   toast,
 } from '../../ui';
 import InviteModal from './InviteModal';
+import SpaceAdminPanel from './SpaceAdminPanel';
 import WebhooksModal from './WebhooksModal';
 
 interface SpaceSettingsModalProps {
@@ -111,6 +112,7 @@ export default function SpaceSettingsModal({
               {canManageRooms && <TabsTrigger value="rooms">{TERMS.channels}</TabsTrigger>}
               {canManageInvites && <TabsTrigger value="invites">Invites</TabsTrigger>}
               {canManageIntegrations && <TabsTrigger value="integrations">Integrations</TabsTrigger>}
+              {canManageRooms && <TabsTrigger value="roles">Roles &amp; Log</TabsTrigger>}
               <TabsTrigger value="appearance">Appearance</TabsTrigger>
             </TabsList>
 
@@ -261,6 +263,12 @@ export default function SpaceSettingsModal({
                     Open Webhooks Manager
                   </Button>
                 </div>
+              </TabsContent>
+            )}
+
+            {canManageRooms && (
+              <TabsContent value="roles" className="mt-4">
+                <SpaceAdminPanel serverId={space.id} />
               </TabsContent>
             )}
 

@@ -1,0 +1,74 @@
+// Automated Vitest tests for P5: SSRF IP/scheme blocking, XSS-safe HTML metadata
+// parsing, and thread/pin Zod validation.
+
+import { CreateThreadRequestSchema } from '@echosphere/shared';
+import { describe, expect, it } from 'vitest';
+import {
+  assertSafeExternalUrl,
+  isBlockedIp,
+  parseLinkMetadata,
+  stripHtmlTags,
+} from '../lib/ssrf.js';
+
+describe('P5 SSRF Protection, Metadata Sanitization & Threads', () => {
+  it('blocks ALL loopback, private, link-local, multicast, unspecified, and IPv6 local IPs', () => {
+    const blocked = [
+      '0.0.0.0',
+      '127.0.0.1',
+      '127.255.255.254',
+      '10.0.0.1',
+      '172.16.0.1',
+      '172.31.255.255',
+      '192.168.1.10',
+      '169.254.169.254', // AWS/cloud metadata endpoint
+      '100.64.0.1', // CGNAT
+      '224.0.0.1', // multicast
+      '::',
+      '::1',
+      '::ffff:127.0.0.1',
+      'fc00::1',
+      'fd12:3456::1',
+      'fe80::1',
+      'ff02::1',
+      'not-an-ip',
+    ];
+    for (const ip of blocked) {
+      expect(isBlockedIp(ip), `Expected ${ip} to be blocked`).toBe(true);
+    }
+
+    expect(isBlockedIp('93.184.216.34')).toBe(false);
+    expect(isBlockedIp('1.1.1.1')).toBe(false);
+    expect(isBlockedIp('2606:2800:220:1:248:1893:25c8:1946')).toBe(false);
+  });
+
+  it('rejects non-http(s) schemes and localhost URLs', async () => {
+    await expect(assertSafeExternalUrl('file:///etc/passwd')).rejects.toThrow('BLOCKED_SCHEME');
+    await expect(assertSafeExternalUrl('ftp://example.com')).rejects.toThrow('BLOCKED_SCHEME');
+    await expect(assertSafeExternalUrl('http://localhost:3001/health')).rejects.toThrow('BLOCKED_IP');
+    await expect(assertSafeExternalUrl('http://127.0.0.1:6379')).rejects.toThrow('BLOCKED_IP');
+    await expect(assertSafeExternalUrl('http://169.254.169.254/latest/meta-data')).rejects.toThrow(
+      'BLOCKED_IP',
+    );
+  });
+
+  it('strips HTML tags safely when parsing link preview metadata', () => {
+    expect(stripHtmlTags('<b>Hello</b> <script>alert(1)</script> world')).toBe(
+      'Hello alert(1) world',
+    );
+    const meta = parseLinkMetadata(
+      'https://example.com',
+      '<html><head><title>Example <b>Site</b></title><meta name="description" content="Safe desc"></head></html>',
+    );
+    expect(meta.title).toBe('Example Site');
+    expect(meta.description).toBe('Safe desc');
+  });
+
+  it('validates thread creation requests', () => {
+    expect(CreateThreadRequestSchema.safeParse({ parentMessageId: 'm1', name: 'Follow-up' }).success).toBe(
+      true,
+    );
+    expect(CreateThreadRequestSchema.safeParse({ parentMessageId: 'm1', name: '' }).success).toBe(
+      false,
+    );
+  });
+});

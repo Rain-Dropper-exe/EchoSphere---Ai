@@ -1,7 +1,7 @@
 # Progress
 
 ## Current version
-P4
+P5 complete (Run 2 `P2 → P5` finished — next: Run 3 `P6 → P8`)
 
 ## Done
 - V0: project rules and plan
@@ -18,6 +18,8 @@ P4
 - P1.3 / P1.4: upgraded `SpaceTabsHeader.tsx` to larger rounded-square icon tabs with hover tooltips, and removed `QUICK_EMOJIS` hover reaction prompts from `MessagePane.tsx`
 - P2 (`p2.0`): profiles, account settings (`SettingsModal` 6 tabs + `ProfileCard`), Mailpit SMTP relay, active sessions list/revoke, password change/reset, TOTP 2FA with QR code & hashed recovery codes, privacy/notification preferences
 - P3 (`p3.0`): privacy enforcement (`whoCanFriend`/`whoCanDm`, bidirectional block), DM mute/hide/auto-reopen, group DM rename/add/remove/leave/owner transfer (max 10)
+- P4 (`p4.0`): custom roles, 32-bit `BigInt` `computePermissions`, sections, room overwrites, bans, timeouts, nicknames, audit log, custom emoji, `SpaceAdminPanel`
+- P5 (`p5.0`): pins, real threads (create/list/archive/follow), strict SSRF-safe link previews cached in Redis, `PinsThreadsModal`, `vitest` `testTimeout: 15000` (11/11 files, 50/50 tests green)
 
 ## Known gaps
 - Google & GitHub OAuth routes return `501 OAUTH_NOT_CONFIGURED` until keys are added to `.env` ("needs keys").

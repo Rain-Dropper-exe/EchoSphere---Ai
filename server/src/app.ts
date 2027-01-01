@@ -21,9 +21,24 @@ import { configurePassport, passport } from './modules/auth/passport.js';
 import { serverBotsRouter } from './modules/bots/bots.routes.js';
 import { channelsRouter, serverChannelsRouter } from './modules/channels/channels.routes.js';
 import { serverCommandsRouter } from './modules/commands/commands.routes.js';
+import {
+  channelOverwritesRouter,
+  serverAuditLogRouter,
+  serverBansRouter,
+  serverEmojiRouter,
+  serverMemberModRouter,
+  serverRolesRouter,
+  serverSectionsRouter,
+} from './modules/governance/governance.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { invitesRouter, serverInvitesRouter } from './modules/invites/invites.routes.js';
 import { channelMessagesRouter, messagesRouter } from './modules/messages/messages.routes.js';
+import {
+  channelPinsRouter,
+  channelThreadsRouter,
+  linkPreviewRouter,
+  threadsRouter,
+} from './modules/messaging/p5.routes.js';
 import { notificationsRouter } from './modules/notifications/notifications.routes.js';
 import { serversRouter } from './modules/servers/servers.routes.js';
 import { dmsRouter } from './modules/social/dms.routes.js';
@@ -77,8 +92,19 @@ export function createApp(): express.Express {
   app.use('/api/v1/servers/:serverId/webhooks', serverWebhooksRouter);
   app.use('/api/v1/servers/:serverId/queues', serverQueuesRouter);
   app.use('/api/v1/servers/:serverId/commands', serverCommandsRouter);
+  app.use('/api/v1/servers/:serverId/roles', serverRolesRouter);
+  app.use('/api/v1/servers/:serverId/sections', serverSectionsRouter);
+  app.use('/api/v1/servers/:serverId/bans', serverBansRouter);
+  app.use('/api/v1/servers/:serverId/audit-log', serverAuditLogRouter);
+  app.use('/api/v1/servers/:serverId/emoji', serverEmojiRouter);
+  app.use('/api/v1/servers/:serverId/members', serverMemberModRouter);
   app.use('/api/v1/channels', channelsRouter);
+  app.use('/api/v1/channels/:channelId/overwrites', channelOverwritesRouter);
   app.use('/api/v1/channels/:channelId/messages', channelMessagesRouter);
+  app.use('/api/v1/channels/:channelId/pins', channelPinsRouter);
+  app.use('/api/v1/channels/:channelId/threads', channelThreadsRouter);
+  app.use('/api/v1/threads', threadsRouter);
+  app.use('/api/v1/link-preview', linkPreviewRouter);
   app.use('/api/v1/messages', messagesRouter);
   app.use('/api/v1/invites', invitesRouter);
   app.use('/api/v1/uploads', uploadsRouter);

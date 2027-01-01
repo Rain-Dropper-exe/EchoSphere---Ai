@@ -37,4 +37,7 @@ export const redisKeys = {
 
   // P2 2FA login challenge token (TTL: 5m). Value: userId waiting for TOTP verification.
   twoFactorChallenge: (challengeId: string) => `2fa:challenge:${challengeId}`,
+
+  // P5 SSRF-safe link preview cache (TTL: 1h).
+  linkPreview: (urlHash: string) => `linkpreview:${urlHash}`,
 } as const;

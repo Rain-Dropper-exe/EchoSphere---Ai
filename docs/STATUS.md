@@ -2,6 +2,16 @@
 
 Last updated: 2027-01-01
 
+## `P4` — `p4.0` — Custom Roles, `computePermissions`, Governance & Audit Log (2027-01-01 — Reviewed)
+
+### What Works (Verified by `@reviewer` in #125)
+- **`pnpm.cmd -r typecheck`**: **PASS** (exit 0)
+- **`pnpm.cmd -r lint`**: **PASS** (exit 0 — **0 errors, 0 warnings**)
+- **`pnpm.cmd -r test`**: **PASS** (`p4.test.ts` **4/4**, re-run `p2`/`p3`/`p4` **11/11**; 10/10 files, 46/46 total)
+- **Scope**: 32 `BigInt` flags (`PERMISSIONS`), pure `computePermissions`/`hasPerm`/`canManageRole`, `Role`, `MemberRole`, `Section`, `RoomOverwrite`, `Ban`, `AuditLogEntry`, `CustomEmoji`, timeout, nickname, `SpaceAdminPanel`.
+
+---
+
 ## `P3` — `p3.0` — Privacy Enforcement, DM Settings & Group DMs (2027-01-01 — Reviewed)
 
 ### What Works (Verified by `@reviewer` in #118)

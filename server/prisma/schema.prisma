@@ -138,19 +138,27 @@ model Server {
   botTokens     BotToken[]
   webhooks      Webhook[]
   slashCommands SlashCommand[]
+  roles         Role[]
+  sections      Section[]
+  bans          Ban[]
+  auditLogs     AuditLogEntry[]
+  customEmojis  CustomEmoji[]
 
   // Index on ownerId for quick lookup of servers created by a user.
   @@index([ownerId])
 }
 
 model ServerMember {
-  serverId String
-  userId   String
-  role     ServerRole @default(MEMBER)
-  joinedAt DateTime   @default(now())
+  serverId     String
+  userId       String
+  role         ServerRole @default(MEMBER)
+  nickname     String?
+  timeoutUntil DateTime?
+  joinedAt     DateTime   @default(now())
 
-  server Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  server      Server       @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  memberRoles MemberRole[]
 
   // Composite primary key guarantees a user joins a given server at most once
   // and speeds up membership checks (`WHERE serverId = ? AND userId = ?`).
@@ -167,13 +175,19 @@ model Channel {
   name      String
   type      ChannelType @default(TEXT)
   // Optional owner userId for GROUP_DM channels (P3).
-  ownerId   String?
-  position  Int         @default(0)
-  createdAt DateTime    @default(now())
+  ownerId         String?
+  sectionId       String?
+  section         Section?        @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  slowmodeSeconds Int             @default(0)
+  userLimit       Int?
+  position        Int             @default(0)
+  createdAt       DateTime        @default(now())
 
   messages       Message[]
   channelMembers ChannelMember[]
   readStates     ReadState[]
+  overwrites     RoomOverwrite[]
+  threads        Thread[]
 
   // Composite index supports listing a server's channels ordered by position.
   @@index([serverId, position])
@@ -192,8 +206,13 @@ model Message {
   // Non-null when the author edits the message.
   editedAt  DateTime?
   // Soft delete timestamp: null means active, non-null means deleted/hidden.
-  deletedAt DateTime?
-  createdAt DateTime  @default(now())
+  deletedAt  DateTime?
+  // P5 pinned messages & optional thread linkage.
+  pinnedAt   DateTime?
+  pinnedById String?
+  threadId   String?
+  thread     Thread?   @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  createdAt  DateTime  @default(now())
 
   attachments Attachment[]
   reactions   Reaction[]
@@ -393,6 +412,135 @@ model RecoveryCode {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId])
+}
+
+// --- P4 Models: Roles, Sections, RoomOverwrites, Bans, AuditLog, CustomEmoji ---
+
+model Role {
+  id          String   @id
+  serverId    String
+  name        String
+  color       String?
+  position    Int      @default(0)
+  // Decimal string representation of 64-bit BigInt permission flags.
+  permissions String   @default("0")
+  hoist       Boolean  @default(false)
+  isEveryone  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  server      Server       @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  memberRoles MemberRole[]
+
+  @@index([serverId, position])
+}
+
+model MemberRole {
+  serverId String
+  userId   String
+  roleId   String
+
+  member ServerMember @relation(fields: [serverId, userId], references: [serverId, userId], onDelete: Cascade)
+  role   Role         @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([serverId, userId, roleId])
+  @@index([roleId])
+}
+
+model Section {
+  id       String @id
+  serverId String
+  name     String
+  position Int    @default(0)
+
+  server   Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  channels Channel[]
+
+  @@index([serverId, position])
+}
+
+model RoomOverwrite {
+  id         String @id
+  channelId  String
+  // "role" or "member"
+  targetType String
+  targetId   String
+  allow      String @default("0")
+  deny       String @default("0")
+
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, targetType, targetId])
+  @@index([channelId])
+}
+
+model Ban {
+  id        String   @id
+  serverId  String
+  userId    String
+  reason    String?
+  createdAt DateTime @default(now())
+
+  server Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@unique([serverId, userId])
+  @@index([serverId])
+}
+
+model AuditLogEntry {
+  id         String   @id
+  serverId   String
+  actorId    String
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   String?
+  createdAt  DateTime @default(now())
+
+  server Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@index([serverId, createdAt])
+}
+
+model CustomEmoji {
+  id        String   @id
+  serverId  String
+  name      String
+  imageUrl  String
+  createdAt DateTime @default(now())
+
+  server Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@unique([serverId, name])
+  @@index([serverId])
+}
+
+// --- P5 Models: Threads & ThreadMembers ---
+
+model Thread {
+  id              String    @id
+  channelId       String
+  parentMessageId String    @unique
+  name            String
+  createdById     String
+  archivedAt      DateTime?
+  createdAt       DateTime  @default(now())
+
+  channel  Channel        @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  members  ThreadMember[]
+  messages Message[]
+
+  @@index([channelId, createdAt])
+}
+
+model ThreadMember {
+  threadId String
+  userId   String
+  joinedAt DateTime @default(now())
+
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@id([threadId, userId])
   @@index([userId])
 }
 

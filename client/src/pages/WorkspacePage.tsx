@@ -3,11 +3,12 @@
 // ZERO vertical left icon rail or channel sidebar: floating StudioHeader + horizontal RoomPillStrip
 // + sculpted elevated card stage (Home Bento Dashboard, Room card, or 2-card Split View).
 
-import { Compass, Hash, Plus, Settings, Volume2, X } from 'lucide-react';
+import { Compass, Hash, Pin, Plus, Settings, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   APP_NAME,
+  hasPermission,
   SOCKET_EVENTS,
   TERMS,
   type ChannelPublic,
@@ -34,6 +35,7 @@ import InviteModal from '../components/workspace/InviteModal';
 import MemberList from '../components/workspace/MemberList';
 import MessagePane from '../components/workspace/MessagePane';
 import NotificationsModal from '../components/workspace/NotificationsModal';
+import PinsThreadsModal from '../components/workspace/PinsThreadsModal';
 import SearchModal from '../components/workspace/SearchModal';
 import SettingsModal from '../components/settings/SettingsModal';
 import SpaceSettingsModal from '../components/workspace/SpaceSettingsModal';
@@ -102,6 +104,7 @@ export default function WorkspacePage() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [showStatus, setShowStatus] = useState(false);
+  const [showPinsThreads, setShowPinsThreads] = useState(false);
   const [showDmSettings, setShowDmSettings] = useState(false);
   const [myStatus, setMyStatus] = useState<UserStatusResponse | null>(null);
 
@@ -553,15 +556,26 @@ export default function WorkspacePage() {
                     {activeRoom.name}
                   </h1>
                 </div>
-                <span
-                  className={
-                    isConnected
-                      ? 'rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-semibold text-success'
-                      : 'rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent'
-                  }
-                >
-                  {isConnected ? 'Live' : 'Reconnecting…'}
-                </span>
+                <div className="flex items-center gap-2">
+                  {activeRoom.type !== 'VOICE' && (
+                    <IconButton
+                      size="sm"
+                      label="Pins & Threads"
+                      onClick={() => setShowPinsThreads(true)}
+                    >
+                      <Pin className="h-4 w-4" />
+                    </IconButton>
+                  )}
+                  <span
+                    className={
+                      isConnected
+                        ? 'rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-semibold text-success'
+                        : 'rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent'
+                    }
+                  >
+                    {isConnected ? 'Live' : 'Reconnecting…'}
+                  </span>
+                </div>
               </div>
 
               {activeRoom.type === 'VOICE' ? (
@@ -837,6 +851,15 @@ export default function WorkspacePage() {
             void listDmsApi().then(setDms).catch(() => undefined);
             navigate('/home', { replace: true });
           }}
+        />
+      )}
+
+      {showPinsThreads && activeRoom && activeSpace && (
+        <PinsThreadsModal
+          channelId={activeRoom.id}
+          channelName={activeRoom.name}
+          canManagePins={hasPermission(activeSpace.role, 'message:delete_any')}
+          onClose={() => setShowPinsThreads(false)}
         />
       )}
 

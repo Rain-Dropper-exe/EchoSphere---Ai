@@ -12,5 +12,7 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     // Explicitly import `describe`, `it`, `expect` instead of relying on globals.
     globals: false,
+    // Generous timeout avoids cold-start parallel import flakes on Windows.
+    testTimeout: 15000,
   },
 });

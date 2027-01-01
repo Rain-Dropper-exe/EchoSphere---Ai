@@ -9,6 +9,7 @@ import {
   ImagePlus,
   MessageSquare,
   Pencil,
+  Pin,
   Reply,
   SendHorizontal,
   SmilePlus,
@@ -36,6 +37,7 @@ import {
   presignUploadApi,
   uploadFileToPresignedUrl,
 } from '../../lib/v5Api';
+import { createThreadApi, pinMessageApi } from '../../lib/p5Api';
 import {
   addReactionApi,
   markChannelReadApi,
@@ -751,6 +753,35 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
                         <Reply className="h-4 w-4 text-text-muted" />
                         Reply
                       </ContextMenuItem>
+                      <ContextMenuItem
+                        onSelect={() =>
+                          void createThreadApi(channel.id, {
+                            parentMessageId: message.id,
+                            name: message.content.slice(0, 40) || 'Thread',
+                          })
+                            .then(() => toast.success('Thread created'))
+                            .catch((err: unknown) =>
+                              toast.error(err instanceof Error ? err.message : 'Failed to start thread'),
+                            )
+                        }
+                      >
+                        <MessageSquare className="h-4 w-4 text-text-muted" />
+                        Start thread
+                      </ContextMenuItem>
+                      {canDeleteAny && (
+                        <ContextMenuItem
+                          onSelect={() =>
+                            void pinMessageApi(channel.id, message.id)
+                              .then(() => toast.success('Message pinned'))
+                              .catch((err: unknown) =>
+                                toast.error(err instanceof Error ? err.message : 'Failed to pin'),
+                              )
+                          }
+                        >
+                          <Pin className="h-4 w-4 text-text-muted" />
+                          Pin message
+                        </ContextMenuItem>
+                      )}
                       {isOwn && (
                         <ContextMenuItem
                           onSelect={() => {
