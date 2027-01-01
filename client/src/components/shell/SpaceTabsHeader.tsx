@@ -99,18 +99,18 @@ export default function SpaceTabsHeader({
   const setDensity = useThemeStore((s) => s.setDensity);
 
   return (
-    <header className="flex h-12 shrink-0 items-end justify-between gap-2 bg-backdrop px-2 pt-1.5 md:px-3">
+    <header className="flex h-15 shrink-0 items-end justify-between gap-2 bg-backdrop px-2.5 pt-2 md:px-3.5">
       {/* Left: Brand Orb + Sidebar toggle + Chrome-Style Space Tabs */}
-      <div className="flex min-w-0 flex-1 items-end gap-1.5 overflow-hidden">
-        <div className="mb-1.5 flex shrink-0 items-center gap-1.5">
+      <div className="flex min-w-0 flex-1 items-end gap-2 overflow-hidden">
+        <div className="mb-2 flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={onGoHome}
             title={`${APP_NAME} Home`}
             aria-label={`${APP_NAME} Home`}
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-gradient-to-br from-accent to-accent-2 text-accent-ink shadow-soft transition hover:brightness-110"
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[12px] bg-gradient-to-br from-accent to-accent-2 text-accent-ink shadow-soft transition hover:brightness-110"
           >
-            <Sparkles className="h-4 w-4" />
+            <Sparkles className="h-4.5 w-4.5" />
           </button>
 
           <IconButton
@@ -123,11 +123,11 @@ export default function SpaceTabsHeader({
           </IconButton>
         </div>
 
-        {/* Scrollable Chrome-style icon tabs strip (hover shows full Space name) */}
-        <TooltipProvider delayDuration={150}>
+        {/* Scrollable Chrome-style BIG rounded-square icon tabs (hover shows full Space name) */}
+        <TooltipProvider delayDuration={120}>
           <nav
             aria-label={TERMS.servers}
-            className="flex min-w-0 items-end gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex min-w-0 items-end gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {/* Pinned Home Tab */}
             <Tooltip>
@@ -138,25 +138,25 @@ export default function SpaceTabsHeader({
                   aria-label="Home"
                   aria-current={isHomeRoute ? 'page' : undefined}
                   className={cn(
-                    'group relative flex h-9 w-11 shrink-0 cursor-pointer items-center justify-center rounded-t-[12px] transition duration-150',
+                    'group relative flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-t-[14px] transition duration-150',
                     isHomeRoute
-                      ? 'border border-b-0 border-border bg-surface-1 text-text shadow-[0_-2px_10px_rgba(0,0,0,0.12)]'
-                      : 'mb-0.5 rounded-[10px] text-text-muted hover:bg-surface-1/60 hover:text-text',
+                      ? 'border border-b-0 border-border bg-surface-1 text-text shadow-[0_-2px_10px_rgba(0,0,0,0.14)]'
+                      : 'mb-1 h-11 w-11 rounded-[12px] text-text-muted hover:bg-surface-1/70 hover:text-text',
                   )}
                 >
                   {isHomeRoute && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-2.5 top-0 h-[2px] rounded-full bg-accent-2"
+                      className="absolute inset-x-3 top-0 h-[2.5px] rounded-full bg-accent-2"
                     />
                   )}
-                  <Home className={cn('h-4 w-4 shrink-0', isHomeRoute ? 'text-accent-2' : 'opacity-80')} />
+                  <Home className={cn('h-5 w-5 shrink-0', isHomeRoute ? 'text-accent-2' : 'opacity-85')} />
                 </button>
               </TooltipTrigger>
               <TooltipContent side="bottom">Home — Friends &amp; DMs</TooltipContent>
             </Tooltip>
 
-            {/* Each Space as a compact Chrome-style profile tab (pic or initials, tooltip on hover) */}
+            {/* Each Space as a prominent rounded-square profile icon tab (pic or initials, tooltip on hover) */}
             {spaces.map((space) => {
               const isActive = !isHomeRoute && space.id === activeSpace?.id;
               return (
@@ -168,16 +168,16 @@ export default function SpaceTabsHeader({
                       aria-label={space.name}
                       aria-current={isActive ? 'page' : undefined}
                       className={cn(
-                        'group relative flex h-9 w-11 shrink-0 cursor-pointer items-center justify-center rounded-t-[12px] transition duration-150',
+                        'group relative flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-t-[14px] transition duration-150',
                         isActive
-                          ? 'border border-b-0 border-border bg-surface-1 shadow-[0_-2px_10px_rgba(0,0,0,0.14)]'
-                          : 'mb-0.5 rounded-[10px] border border-transparent hover:bg-surface-1/60',
+                          ? 'border border-b-0 border-border bg-surface-1 shadow-[0_-2px_10px_rgba(0,0,0,0.16)]'
+                          : 'mb-1 h-11 w-11 rounded-[12px] border border-transparent hover:bg-surface-1/70',
                       )}
                     >
                       {isActive && (
                         <span
                           aria-hidden="true"
-                          className="absolute inset-x-2.5 top-0 h-[2.5px] rounded-full bg-accent"
+                          className="absolute inset-x-3 top-0 h-[3px] rounded-full bg-accent"
                         />
                       )}
                       {space.iconUrl ? (
@@ -185,16 +185,18 @@ export default function SpaceTabsHeader({
                           src={space.iconUrl}
                           alt={space.name}
                           className={cn(
-                            'h-6 w-6 rounded-[7px] object-cover transition',
-                            isActive ? 'ring-2 ring-accent/60' : 'opacity-85 group-hover:opacity-100',
+                            'h-9 w-9 rounded-[11px] object-cover transition',
+                            isActive
+                              ? 'ring-2 ring-accent/70'
+                              : 'opacity-90 group-hover:opacity-100 group-hover:scale-[1.03]',
                           )}
                         />
                       ) : (
                         <span
                           className={cn(
-                            'flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] font-display text-[10px] font-bold transition',
+                            'flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] font-display text-xs font-bold transition',
                             isActive
-                              ? 'bg-accent text-accent-ink'
+                              ? 'bg-accent text-accent-ink shadow-soft'
                               : 'bg-surface-2 text-text group-hover:bg-accent-soft group-hover:text-accent',
                           )}
                         >
@@ -215,9 +217,9 @@ export default function SpaceTabsHeader({
                   type="button"
                   aria-label={`Add or join ${TERMS.server.toLowerCase()}`}
                   title={`New ${TERMS.server} tab`}
-                  className="mb-1 ml-0.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-muted transition hover:bg-surface-1 hover:text-accent"
+                  className="mb-2 ml-1 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[11px] border border-dashed border-border text-text-muted transition hover:border-accent hover:bg-surface-1 hover:text-accent"
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-4.5 w-4.5" />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-52 p-1.5">

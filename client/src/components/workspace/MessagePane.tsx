@@ -68,7 +68,6 @@ import GifPickerModal from './GifPickerModal';
 
 const TYPING_EMIT_THROTTLE_MS = 2000;
 const COLLAPSE_WINDOW_MS = 5 * 60 * 1000;
-const QUICK_EMOJIS = ['👍', '❤️', '😂', '🎉'] as const;
 
 interface MessagePaneProps {
   channel: ChannelPublic;
@@ -704,20 +703,9 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
                           )}
                         </div>
 
-                        {/* Hover toolbar — only real working actions */}
+                        {/* Hover toolbar — Reply, Edit, Delete (no cluttered reaction prompts) */}
                         {!isEditing && (
                           <div className="absolute -top-3 right-3 hidden items-center gap-0.5 rounded-[10px] border border-border bg-surface-1 p-0.5 shadow-soft group-hover:flex">
-                            {QUICK_EMOJIS.map((emoji) => (
-                              <button
-                                key={emoji}
-                                type="button"
-                                title={`React ${emoji}`}
-                                onClick={() => void handleToggleReaction(message.id, emoji)}
-                                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-sm hover:bg-surface-hover"
-                              >
-                                {emoji}
-                              </button>
-                            ))}
                             <IconButton
                               size="sm"
                               label="Reply"
