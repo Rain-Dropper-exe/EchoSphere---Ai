@@ -21,6 +21,7 @@ COPY pnpm-lock.yaml* ./
 COPY packages/shared/package.json ./packages/shared/
 COPY server/package.json ./server/
 COPY client/package.json ./client/
+COPY media/package.json ./media/
 
 # Install workspace dependencies (including devDependencies like tsx and prisma for local dev).
 RUN pnpm install --filter @discord/shared... --filter server...

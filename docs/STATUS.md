@@ -1,6 +1,24 @@
 # Project Status
 
-Last updated: 2026-12-30
+Last updated: 2027-01-01
+
+## `v7.1` — `phase1-verified` (2027-01-01 — LIVE RUNTIME VERIFIED)
+
+### What Passed Live
+- `pnpm.cmd --filter server exec prisma generate`: **PASS** (`v6.19.3`, 135ms)
+- `docker compose up -d --build`: **PASS** — all 7 containers healthy (`postgres`, `redis`, `minio`, `media`, `server`, `worker`, `client`)
+- `prisma migrate deploy`: **PASS** — all 6 migrations (`0001`–`0006`) applied cleanly
+- `./scripts/smoke.sh`: **PASS** — ALL SMOKE TESTS PASSED (V1–V7 live, including BullMQ mention worker, Redis refresh reuse detection, Postgres `tsvector` + `GIN` search scoping, and `media/` secret guard)
+- `pnpm.cmd -r typecheck`, `pnpm.cmd -r lint` (0 warnings), `pnpm.cmd -r test` (**7/7 files, 35/35 tests**), `client` `build` (**180 modules**): **PASS**
+- Stage 2 complete: `mediasoup-client` (`^3.29.2`) + `client/src/lib/voiceClient.ts` + live `<video>`/`<audio>` wiring in `VoiceChannelPane.tsx`
+
+### Pending Pushes (run in interactive PowerShell)
+```powershell
+cd E:\Pro\Discord
+git push origin main --tags
+```
+
+---
 
 ## Full QA Verification (2026-12-31 — ALL Monorepo Checks GREEN)
 
@@ -28,7 +46,7 @@ Last updated: 2026-12-30
 - **Unit tests use mocked Prisma/Redis**; `client/` & `packages/shared/` have no unit test suites yet.
 - **Optional keys**: `GOOGLE_*`, `GITHUB_*`, `TENOR_API_KEY` remain empty placeholders (`501` when unset).
 - **V7 client RTP**: `VoiceChannelPane.tsx` wires signaling only; live audio/video/screen share needs `mediasoup-client` + running `media/` container.
-- **Pending pushes**: Local `main` and tags `v1.0`–`v7.0` have not been pushed (`git push origin main --tags`).
+- **Pending pushes**: Local `main` and tags `v1.0`–`v7.0` have not been pushed. Non-interactive `git push origin main --tags` failed with `could not read Username for 'https://github.com'`; run it once in an interactive terminal.
 
 ---
 

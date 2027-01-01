@@ -17,6 +17,7 @@ COPY pnpm-lock.yaml* ./
 COPY packages/shared/package.json ./packages/shared/
 COPY client/package.json ./client/
 COPY server/package.json ./server/
+COPY media/package.json ./media/
 
 # Install dependencies for @discord/shared and client.
 RUN pnpm install --filter @discord/shared... --filter client...

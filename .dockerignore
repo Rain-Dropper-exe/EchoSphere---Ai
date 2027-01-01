@@ -1,0 +1,11 @@
+# Exclude host node_modules, build artifacts, secrets, and git history from Docker build context.
+# Prevents Windows host node_modules symlinks from overwriting Linux container dependencies.
+**/node_modules
+**/dist
+.git
+.env
+.env.*
+!.env.example
+**/*.log
+docs
+scripts

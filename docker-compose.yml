@@ -48,8 +48,9 @@ services:
       - app_network
 
   # V5 object storage: S3-compatible MinIO for local presigned uploads/downloads.
+  # Uses pgsty/minio because MinIO removed public minio/minio images from Docker Hub.
   minio:
-    image: minio/minio:latest
+    image: pgsty/minio:latest
     restart: unless-stopped
     command: ['server', '/data', '--console-address', ':9001']
     environment:
@@ -70,7 +71,7 @@ services:
 
   # One-shot helper container that ensures the default S3 bucket exists once MinIO is healthy.
   minio-init:
-    image: minio/mc:latest
+    image: pgsty/mc:latest
     depends_on:
       minio:
         condition: service_healthy
@@ -256,16 +257,20 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: ${NODE_ENV:-development}
+      # media/src/env.ts reads PORT (default 4000).
+      PORT: 4000
       MEDIA_PORT: 4000
       MEDIA_INTERNAL_SECRET: ${MEDIA_INTERNAL_SECRET:-change_me_media_internal_secret_dev}
-      # Public/LAN IP announced in ICE candidates so browsers can reach the UDP ports on your laptop.
+      # Public/LAN IP announced in ICE candidates so browsers can reach the media ports on your laptop.
       MEDIASOUP_ANNOUNCED_IP: ${MEDIASOUP_ANNOUNCED_IP:-127.0.0.1}
       MEDIASOUP_MIN_PORT: ${MEDIASOUP_MIN_PORT:-40000}
       MEDIASOUP_MAX_PORT: ${MEDIASOUP_MAX_PORT:-40100}
     ports:
       - '${MEDIA_PORT:-4000}:4000'
-      # UDP port range required for real-time audio/video/screen-share packets (SRTP).
+      # UDP and TCP port ranges for real-time WebRTC audio/video/screen-share packets (SRTP/ICE).
+      # Publishing TCP too helps on Windows/Docker Desktop when UDP routing is restricted.
       - '${MEDIASOUP_MIN_PORT:-40000}-${MEDIASOUP_MAX_PORT:-40100}:${MEDIASOUP_MIN_PORT:-40000}-${MEDIASOUP_MAX_PORT:-40100}/udp'
+      - '${MEDIASOUP_MIN_PORT:-40000}-${MEDIASOUP_MAX_PORT:-40100}:${MEDIASOUP_MIN_PORT:-40000}-${MEDIASOUP_MAX_PORT:-40100}/tcp'
     volumes:
       - ./media/src:/app/media/src
       - ./packages/shared/src:/app/packages/shared/src

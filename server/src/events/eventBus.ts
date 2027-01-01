@@ -70,7 +70,8 @@ export function startEventConsumer(onEvent: (event: DomainEvent) => void): void 
   consumerRunning = true;
 
   // Blocking XREAD holds a connection open, so it MUST use a dedicated duplicated Redis client.
-  const reader = redis.duplicate();
+  // Override lazyConnect/enableOfflineQueue so XREAD connects cleanly instead of throwing on startup.
+  const reader = redis.duplicate({ lazyConnect: false, enableOfflineQueue: true });
   consumerReader = reader;
   reader.on('error', (err: Error) => {
     logger.warn({ err }, 'Event bus Redis reader error');

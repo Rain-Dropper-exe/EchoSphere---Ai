@@ -1,7 +1,7 @@
 # Progress
 
 ## Current version
-Phase 1 Complete (next: V8)
+Phase 1 Verified (`v7.1` / `phase1-verified`) — next: V8
 
 ## Done
 - V0: project rules and plan
@@ -12,16 +12,18 @@ Phase 1 Complete (next: V8)
 - V5: MinIO presigned uploads, BullMQ worker, mentions, HMAC webhooks, dead-letter view, slash commands (tagged `v5.0`)
 - V6: DMs/GROUP_DMs, friends/block, reactions, replies, read states, Tenor GIF proxy, PostgreSQL full-text search (tagged `v6.0`)
 - V7: voice/video mediasoup SFU service (`media/`), Socket.IO voice signaling, custom status/activity, WebRTC explainer (tagged `v7.0`)
+- v7.1 (`phase1-verified`): live Docker Compose stack (all 7 containers healthy), all 6 Prisma migrations (`0001`–`0006`) applied, `scripts/smoke.sh` passed end to end, `mediasoup-client` wired in `VoiceChannelPane.tsx`
 
 ## Known gaps
-- Pending single `pnpm.cmd install` for V4+V5+V7 deps (`socket.io`, `@socket.io/redis-adapter`, `socket.io-client`, `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `bullmq`, and `media/`: `mediasoup`, `express`, `zod`, `dotenv`) — unsandboxed install prompt timed out while user was away.
-- Docker is not installed/reachable on the host, so `docker compose up --build`, live PostgreSQL/Redis/MinIO/mediasoup, and `/ready` runtime checks are UNVERIFIED.
-- `prisma generate` has not yet been re-run with network access (or inside Docker) for V2–V7 models (`0002`–`0006` migrations).
-- Client-side live WebRTC RTP transport requires adding `mediasoup-client` and running the `media/` container (currently `VoiceChannelPane.tsx` wires signaling cleanly and documents this honestly).
 - Google & GitHub OAuth routes return `501 OAUTH_NOT_CONFIGURED` until keys are added to `.env` ("needs keys").
 - Tenor GIF proxy (`TENOR_API_KEY`) returns `501 GIF_NOT_CONFIGURED` until key is added to `.env` ("needs keys").
+- `FriendsModal` `onOpenDm` currently closes the modal without switching to a DM view; `HomePage.tsx` is unused legacy V2 code.
+- Live 2-browser audio/video/screen-share loopback test should be exercised manually by the user.
 
 ## Decisions log
+- 2027-01-01 - v7.1 `pgsty/minio:latest` & `pgsty/mc:latest` - Drop-in public replacements because MinIO removed `minio/minio` from Docker Hub.
+- 2027-01-01 - v7.1 `.dockerignore` - Excludes Windows host `**/node_modules` and `**/dist` so container builds keep Linux symlinks.
+- 2027-01-01 - v7.1 `mediasoup-client` (`^3.29.2`) - Official browser WebRTC client matching `mediasoup` on `media/`.
 - 2026-12-30 - V2 `bcryptjs` (+ `@types/bcryptjs`) - Pure-JS password hashing to avoid native `node-gyp` build issues in Docker/Windows.
 - 2026-12-30 - V2 `jsonwebtoken` (+ `@types/jsonwebtoken`) - Standard HS256 JWT signing/verification for 15m access tokens.
 - 2026-12-30 - V2 `cookie-parser` (+ `@types/cookie-parser`) - Express middleware to parse HttpOnly refresh token cookies.

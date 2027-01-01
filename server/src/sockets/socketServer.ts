@@ -131,8 +131,10 @@ export function attachSocketServer(httpServer: HttpServer): SocketRuntime {
   let subClient: ReturnType<typeof redis.duplicate> | null = null;
 
   if (env.SOCKET_REDIS_ADAPTER) {
-    pubClient = redis.duplicate();
-    subClient = redis.duplicate();
+    // Override lazyConnect/enableOfflineQueue inherited from the main Redis client so
+    // Socket.IO's RedisAdapter can issue psubscribe immediately on startup without crashing.
+    pubClient = redis.duplicate({ lazyConnect: false, enableOfflineQueue: true });
+    subClient = redis.duplicate({ lazyConnect: false, enableOfflineQueue: true });
     pubClient.on('error', (err: Error) => logger.warn({ err }, 'Socket.IO adapter pub error'));
     subClient.on('error', (err: Error) => logger.warn({ err }, 'Socket.IO adapter sub error'));
     io.adapter(createAdapter(pubClient, subClient));
