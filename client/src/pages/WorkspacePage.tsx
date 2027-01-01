@@ -3,7 +3,7 @@
 // ZERO vertical left icon rail or channel sidebar: floating StudioHeader + horizontal RoomPillStrip
 // + sculpted elevated card stage (Home Bento Dashboard, Room card, or 2-card Split View).
 
-import { Compass, Hash, Plus, Volume2, X } from 'lucide-react';
+import { Compass, Hash, Plus, Settings, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -28,6 +28,7 @@ import MobileTabBar from '../components/shell/MobileTabBar';
 import SpaceTabsHeader from '../components/shell/SpaceTabsHeader';
 import AddFriendDialog from '../components/workspace/AddFriendDialog';
 import CreateServerModal from '../components/workspace/CreateServerModal';
+import DmSettingsModal from '../components/workspace/DmSettingsModal';
 import HomeCanvas from '../components/workspace/HomeCanvas';
 import InviteModal from '../components/workspace/InviteModal';
 import MemberList from '../components/workspace/MemberList';
@@ -101,6 +102,7 @@ export default function WorkspacePage() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [showStatus, setShowStatus] = useState(false);
+  const [showDmSettings, setShowDmSettings] = useState(false);
   const [myStatus, setMyStatus] = useState<UserStatusResponse | null>(null);
 
   const [notifications, setNotifications] = useState<NotificationPublic[]>([]);
@@ -519,9 +521,18 @@ export default function WorkspacePage() {
                   {dmAsChannel.name}
                 </h1>
               </div>
-              <span className="text-[11px] font-medium text-text-muted">
-                {isConnected ? 'Live' : 'Reconnecting…'}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-medium text-text-muted">
+                  {isConnected ? 'Live' : 'Reconnecting…'}
+                </span>
+                <IconButton
+                  size="sm"
+                  label="Conversation settings"
+                  onClick={() => setShowDmSettings(true)}
+                >
+                  <Settings className="h-4 w-4" />
+                </IconButton>
+              </div>
             </div>
             <MessagePane channel={dmAsChannel} myRole="MEMBER" currentUserId={user.id} />
           </div>
@@ -811,6 +822,21 @@ export default function WorkspacePage() {
         <SettingsModal
           initialTab={routeSettingsTab ?? 'profile'}
           onClose={() => navigate(-1)}
+        />
+      )}
+
+      {showDmSettings && activeDm && user && (
+        <DmSettingsModal
+          dm={activeDm}
+          currentUserId={user.id}
+          onClose={() => setShowDmSettings(false)}
+          onUpdated={() => {
+            void listDmsApi().then(setDms).catch(() => undefined);
+          }}
+          onHiddenOrLeft={() => {
+            void listDmsApi().then(setDms).catch(() => undefined);
+            navigate('/home', { replace: true });
+          }}
         />
       )}
 

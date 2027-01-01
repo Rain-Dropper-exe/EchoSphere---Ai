@@ -13,7 +13,7 @@ import { createId } from '../../lib/id.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
-import { areUsersBlocked } from './dms.routes.js';
+import { checkCanSendFriendRequest } from './privacy.js';
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FORBIDDEN = 403;
@@ -90,7 +90,7 @@ friendsRouter.post('/requests', async (req, res, next) => {
     const userId = req.authUser!.id;
     const target = await prisma.user.findUnique({
       where: { username: parsed.data.username },
-      select: { id: true, username: true, isBot: true },
+      select: { id: true, username: true, isBot: true, whoCanFriend: true },
     });
     if (!target) {
       next(new AppError(HTTP_NOT_FOUND, 'USER_NOT_FOUND', 'User not found'));
@@ -100,8 +100,15 @@ friendsRouter.post('/requests', async (req, res, next) => {
       next(new AppError(HTTP_BAD_REQUEST, 'INVALID_TARGET', 'You cannot add yourself'));
       return;
     }
-    if (await areUsersBlocked(userId, target.id)) {
-      next(new AppError(HTTP_FORBIDDEN, 'USER_BLOCKED', 'Cannot send friend request to this user'));
+    const privacyCheck = await checkCanSendFriendRequest(userId, target.id, target.whoCanFriend);
+    if (!privacyCheck.allowed) {
+      next(
+        new AppError(
+          HTTP_FORBIDDEN,
+          privacyCheck.code ?? 'FORBIDDEN',
+          privacyCheck.message ?? 'Cannot send friend request to this user',
+        ),
+      );
       return;
     }
 

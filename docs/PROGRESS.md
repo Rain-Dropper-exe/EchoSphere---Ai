@@ -1,7 +1,7 @@
 # Progress
 
 ## Current version
-P3
+P4
 
 ## Done
 - V0: project rules and plan
@@ -17,6 +17,7 @@ P3
 - P1.1 (`Top-Shelf Studio`): completely original non-Discord layout (floating `StudioHeader` + horizontal `RoomPillStrip` + sculpted `22px` floating cards + modern right/left chat bubbles + floating pill composer + 2-column Bento Home Dashboard), solid Teal **`+ Add Friend`** button & quick dialog, removed inline Voice/Chat room delete trap (moved to `Space Settings → Rooms` with confirmation modal), fixed Voice Leave ghost participant bug (`voiceStore.ts` + `voiceSignaling.ts`), fixed Socket.IO `.payload` unwrap TypeErrors, fixed `CallBar` overlap, verified live in real browser (desktop `1440px` + mobile `390px`)
 - P1.3 / P1.4: upgraded `SpaceTabsHeader.tsx` to larger rounded-square icon tabs with hover tooltips, and removed `QUICK_EMOJIS` hover reaction prompts from `MessagePane.tsx`
 - P2 (`p2.0`): profiles, account settings (`SettingsModal` 6 tabs + `ProfileCard`), Mailpit SMTP relay, active sessions list/revoke, password change/reset, TOTP 2FA with QR code & hashed recovery codes, privacy/notification preferences
+- P3 (`p3.0`): privacy enforcement (`whoCanFriend`/`whoCanDm`, bidirectional block), DM mute/hide/auto-reopen, group DM rename/add/remove/leave/owner transfer (max 10)
 
 ## Known gaps
 - Google & GitHub OAuth routes return `501 OAUTH_NOT_CONFIGURED` until keys are added to `.env` ("needs keys").

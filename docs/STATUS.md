@@ -2,6 +2,17 @@
 
 Last updated: 2027-01-01
 
+## `P3` — `p3.0` — Privacy Enforcement, DM Settings & Group DMs (2027-01-01 — Reviewed)
+
+### What Works (Verified by `@reviewer` in #118)
+- **`pnpm.cmd -r typecheck`**: **PASS** (exit 0)
+- **`pnpm.cmd -r lint`**: **PASS** (exit 0 — **0 errors, 0 warnings**)
+- **`pnpm.cmd -r test`**: **PASS** (exit 0 — `server`: **9/9 files, 42/42 tests passed** in 4.13s; `p3.test.ts`: 3/3)
+- **`pnpm.cmd --filter @echosphere/client build`**: **PASS** (exit 0 — 2577 modules)
+- **Scope**: bidirectional block + `whoCanFriend`/`whoCanDm` privacy enforcement, DM mute/hide/auto-reopen, group DM (max 10) rename/add/remove/owner transfer/leave, `DmSettingsModal`.
+
+---
+
 ## `P2` — `p2.0` — Profiles, Account Settings, Mailpit SMTP & TOTP 2FA (2027-01-01 — Reviewed)
 
 ### What Works (Verified by `@reviewer` in #111)

@@ -57,6 +57,9 @@ model User {
   desktopNotifications      Boolean   @default(true)
   soundNotifications        Boolean   @default(true)
   mentionEmailNotifications Boolean   @default(false)
+  // P3 privacy rules enforced on friend requests, DMs, and group DM adds.
+  whoCanFriend              String    @default("everyone")
+  whoCanDm                  String    @default("everyone")
 
   // Automatically stamped by PostgreSQL/Prisma when a new user row is inserted.
   createdAt DateTime @default(now())
@@ -163,6 +166,8 @@ model Channel {
   server    Server?     @relation(fields: [serverId], references: [id], onDelete: Cascade)
   name      String
   type      ChannelType @default(TEXT)
+  // Optional owner userId for GROUP_DM channels (P3).
+  ownerId   String?
   position  Int         @default(0)
   createdAt DateTime    @default(now())
 
@@ -285,6 +290,8 @@ model SlashCommand {
 model ChannelMember {
   channelId String
   userId    String
+  muted     Boolean  @default(false)
+  hidden    Boolean  @default(false)
   joinedAt  DateTime @default(now())
 
   channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)

@@ -125,6 +125,11 @@ export async function sendMessage(
         throw new AppError(HTTP_FORBIDDEN, 'USER_BLOCKED', 'Cannot message a blocked user');
       }
     }
+    // P3: auto-reopen closed/hidden DMs when a new message arrives.
+    await prisma.channelMember.updateMany?.({
+      where: { channelId, hidden: true },
+      data: { hidden: false },
+    });
   }
 
   const created = await prisma.message.create({
