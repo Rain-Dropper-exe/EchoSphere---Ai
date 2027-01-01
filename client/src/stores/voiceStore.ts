@@ -251,12 +251,28 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
   },
 
   leave: () => {
+    const { activeChannel, currentUserId, participantsByChannel } = get();
     activeClient?.leave();
     activeClient = null;
+
+    // Immediately remove ourselves from the cached participant list for that room because
+    // the server calls socket.leave() before broadcasting VOICE_EVENTS.PARTICIPANTS.
+    const nextParticipants = new Map(participantsByChannel);
+    if (activeChannel && currentUserId) {
+      const existing = nextParticipants.get(activeChannel.id);
+      if (existing) {
+        nextParticipants.set(
+          activeChannel.id,
+          existing.filter((p) => p.userId !== currentUserId),
+        );
+      }
+    }
+
     set({
       activeChannel: null,
       isJoining: false,
       joined: false,
+      participantsByChannel: nextParticipants,
       muted: false,
       deafened: false,
       cameraOn: false,

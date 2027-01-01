@@ -1,8 +1,10 @@
 // client/src/components/workspace/CreateServerModal.tsx
-// Modal dialog for creating a new server, validated against CreateServerRequestSchema.
+// EchoSphere modal dialog for creating a new Space, validated against CreateServerRequestSchema.
 
+import { Compass } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { CreateServerRequestSchema } from '@echosphere/shared';
+import { CreateServerRequestSchema, TERMS } from '@echosphere/shared';
+import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Input } from '../../ui';
 
 interface CreateServerModalProps {
   onClose: () => void;
@@ -19,7 +21,7 @@ export default function CreateServerModal({ onClose, onCreate }: CreateServerMod
     setError(null);
     const parsed = CreateServerRequestSchema.safeParse({ name });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Invalid server name.');
+      setError(parsed.error.issues[0]?.message ?? `Invalid ${TERMS.server.toLowerCase()} name.`);
       return;
     }
 
@@ -28,75 +30,65 @@ export default function CreateServerModal({ onClose, onCreate }: CreateServerMod
       await onCreate(parsed.data.name);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create server.');
+      setError(err instanceof Error ? err.message : `Failed to create ${TERMS.server.toLowerCase()}.`);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="create-server-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-    >
-      <div className="w-full max-w-md rounded-xl border border-[#3f4147] bg-[#2b2d31] p-6 shadow-2xl">
-        <h2 id="create-server-title" className="text-lg font-semibold text-[#f2f3f5]">
-          Create a Server
-        </h2>
-        <p className="mt-1 text-sm text-[#949ba4]">
-          Give your new server a name. A default <code className="text-[#dbdee1]">#general</code>{' '}
-          channel will be created automatically.
-        </p>
-
-        {error && (
-          <div
-            role="alert"
-            className="mt-4 rounded-md border border-[#da373c]/40 bg-[#da373c]/10 px-3 py-2 text-sm text-[#f27477]"
-          >
-            {error}
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-md">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
+            <Compass className="h-5 w-5" />
           </div>
-        )}
-
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4">
           <div>
+            <DialogTitle>Create a {TERMS.server}</DialogTitle>
+            <DialogDescription>
+              A default <code className="font-mono text-text">#general</code> {TERMS.channel.toLowerCase()} is created automatically.
+            </DialogDescription>
+          </div>
+        </div>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4">
+          <div className="space-y-1.5">
             <label
-              htmlFor="server-name-input"
-              className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#b5bac1]"
+              htmlFor="space-name-input"
+              className="block text-xs font-semibold uppercase tracking-wider text-text-muted"
             >
-              Server Name
+              {TERMS.server} Name
             </label>
-            <input
-              id="server-name-input"
+            <Input
+              id="space-name-input"
               type="text"
               autoFocus
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="My Study Group"
-              className="w-full rounded-md border border-[#1e1f22] bg-[#1e1f22] px-3 py-2 text-sm text-[#f2f3f5] outline-none focus:border-[#5865f2]"
+              placeholder="Studio Alpha"
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="cursor-pointer rounded-md px-4 py-2 text-sm font-medium text-[#dbdee1] hover:underline"
+          {error && (
+            <div
+              role="alert"
+              className="rounded-[10px] border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger"
             >
+              {error}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="cursor-pointer rounded-md bg-[#5865f2] px-4 py-2 text-sm font-medium text-white hover:bg-[#4752c4] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isSubmitting ? 'Creating…' : 'Create'}
-            </button>
+            </Button>
+            <Button type="submit" disabled={isSubmitting || !name.trim()}>
+              {isSubmitting ? 'Creating…' : `Create ${TERMS.server}`}
+            </Button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

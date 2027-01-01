@@ -33,6 +33,14 @@
   --es-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.36);
   --es-shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.48);
   --es-scrim: rgba(10, 8, 6, 0.68);
+  --es-backdrop: #0e0c0a;
+  --es-backdrop-glow: radial-gradient(900px 420px at 14% -8%, rgba(245, 165, 36, 0.08), transparent 60%),
+    radial-gradient(760px 380px at 88% -4%, rgba(52, 195, 168, 0.09), transparent 58%);
+  --es-bubble-self: rgba(245, 165, 36, 0.16);
+  --es-bubble-self-border: rgba(245, 165, 36, 0.34);
+  --es-bubble-other: #221e19;
+  --es-shadow-card: 0 12px 34px rgba(0, 0, 0, 0.38), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  --es-shadow-pill: 0 4px 14px rgba(0, 0, 0, 0.32);
 }
 
 /* Paper (warm parchment light) — adjusted muted/accent hexes guarantee WCAG AA >= 4.5:1. */
@@ -62,11 +70,20 @@
   --es-shadow-md: 0 10px 26px rgba(31, 26, 20, 0.11);
   --es-shadow-lg: 0 20px 50px rgba(31, 26, 20, 0.16);
   --es-scrim: rgba(31, 26, 20, 0.42);
+  --es-backdrop: #eee6d8;
+  --es-backdrop-glow: radial-gradient(900px 420px at 14% -8%, rgba(179, 112, 0, 0.08), transparent 60%),
+    radial-gradient(760px 380px at 88% -4%, rgba(15, 118, 106, 0.09), transparent 58%);
+  --es-bubble-self: rgba(179, 112, 0, 0.12);
+  --es-bubble-self-border: rgba(179, 112, 0, 0.28);
+  --es-bubble-other: #ffffff;
+  --es-shadow-card: 0 12px 32px rgba(31, 26, 20, 0.09), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+  --es-shadow-pill: 0 4px 12px rgba(31, 26, 20, 0.1);
 }
 
 /* Map CSS custom properties into Tailwind v4 utility tokens (bg-canvas, text-ink, etc.). */
 @theme inline {
   --color-bg: var(--es-bg);
+  --color-backdrop: var(--es-backdrop);
   --color-surface-1: var(--es-surface-1);
   --color-surface-2: var(--es-surface-2);
   --color-surface-hover: var(--es-surface-hover);
@@ -82,6 +99,9 @@
   --color-danger-soft: var(--es-danger-soft);
   --color-success: var(--es-success);
   --color-success-soft: var(--es-success-soft);
+  --color-bubble-self: var(--es-bubble-self);
+  --color-bubble-self-border: var(--es-bubble-self-border);
+  --color-bubble-other: var(--es-bubble-other);
 
   --font-sans: 'Manrope', system-ui, -apple-system, sans-serif;
   --font-display: 'Bricolage Grotesque', 'Manrope', system-ui, sans-serif;
@@ -93,6 +113,13 @@
   --shadow-soft: var(--es-shadow-sm);
   --shadow-elevated: var(--es-shadow-md);
   --shadow-overlay: var(--es-shadow-lg);
+  --shadow-card: var(--es-shadow-card);
+  --shadow-pill: var(--es-shadow-pill);
+}
+
+.es-studio-backdrop {
+  background-color: var(--es-backdrop);
+  background-image: var(--es-backdrop-glow);
 }
 
 @keyframes es-speaking-pulse {

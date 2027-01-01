@@ -186,8 +186,8 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
     }
     socket.emit(SOCKET_EVENTS.CHANNEL_JOIN, { channelId: channel.id });
 
-    const onMessageCreated = (event: Extract<DomainEvent, { type: 'message.created' }>) => {
-      const incoming = event.payload.message;
+    const onMessageCreated = (payload: Extract<DomainEvent, { type: 'message.created' }>['payload']) => {
+      const incoming = payload.message;
       if (incoming.channelId !== channel.id) return;
       setMessages((prev) => {
         if (prev.some((m) => m.id === incoming.id)) return prev;
@@ -195,15 +195,15 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
       });
     };
 
-    const onMessageUpdated = (event: Extract<DomainEvent, { type: 'message.updated' }>) => {
-      const updated = event.payload.message;
+    const onMessageUpdated = (payload: Extract<DomainEvent, { type: 'message.updated' }>['payload']) => {
+      const updated = payload.message;
       if (updated.channelId !== channel.id) return;
       setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
     };
 
-    const onMessageDeleted = (event: Extract<DomainEvent, { type: 'message.deleted' }>) => {
-      if (event.payload.channelId !== channel.id) return;
-      setMessages((prev) => prev.filter((m) => m.id !== event.payload.messageId));
+    const onMessageDeleted = (payload: Extract<DomainEvent, { type: 'message.deleted' }>['payload']) => {
+      if (payload.channelId !== channel.id) return;
+      setMessages((prev) => prev.filter((m) => m.id !== payload.messageId));
     };
 
     const onTypingUpdate = (payload: TypingUpdatePayload) => {
@@ -215,32 +215,32 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
       });
     };
 
-    const onReactionAdded = (event: Extract<DomainEvent, { type: 'reaction.added' }>) => {
-      if (event.payload.channelId !== channel.id) return;
+    const onReactionAdded = (payload: Extract<DomainEvent, { type: 'reaction.added' }>['payload']) => {
+      if (payload.channelId !== channel.id) return;
       setReactionsByMessage((prev) => {
         const next = new Map(prev);
-        const byEmoji = new Map(next.get(event.payload.messageId) ?? []);
-        const users = new Set(byEmoji.get(event.payload.emoji) ?? []);
-        users.add(event.payload.userId);
-        byEmoji.set(event.payload.emoji, users);
-        next.set(event.payload.messageId, byEmoji);
+        const byEmoji = new Map(next.get(payload.messageId) ?? []);
+        const users = new Set(byEmoji.get(payload.emoji) ?? []);
+        users.add(payload.userId);
+        byEmoji.set(payload.emoji, users);
+        next.set(payload.messageId, byEmoji);
         return next;
       });
     };
 
-    const onReactionRemoved = (event: Extract<DomainEvent, { type: 'reaction.removed' }>) => {
-      if (event.payload.channelId !== channel.id) return;
+    const onReactionRemoved = (payload: Extract<DomainEvent, { type: 'reaction.removed' }>['payload']) => {
+      if (payload.channelId !== channel.id) return;
       setReactionsByMessage((prev) => {
         const next = new Map(prev);
-        const byEmoji = new Map(next.get(event.payload.messageId) ?? []);
-        const users = new Set(byEmoji.get(event.payload.emoji) ?? []);
-        users.delete(event.payload.userId);
+        const byEmoji = new Map(next.get(payload.messageId) ?? []);
+        const users = new Set(byEmoji.get(payload.emoji) ?? []);
+        users.delete(payload.userId);
         if (users.size === 0) {
-          byEmoji.delete(event.payload.emoji);
+          byEmoji.delete(payload.emoji);
         } else {
-          byEmoji.set(event.payload.emoji, users);
+          byEmoji.set(payload.emoji, users);
         }
-        next.set(event.payload.messageId, byEmoji);
+        next.set(payload.messageId, byEmoji);
         return next;
       });
     };
@@ -538,8 +538,8 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
                     <ContextMenuTrigger asChild>
                       <article
                         className={cn(
-                          'group relative flex items-start gap-3 rounded-[10px] px-3 transition duration-150 ease-out hover:bg-surface-1',
-                          isOwn && 'border-l-2 border-accent/60 bg-accent-soft/40',
+                          'group relative flex w-full items-start gap-2.5 px-2 md:px-3 transition duration-150 ease-out',
+                          isOwn ? 'flex-row-reverse' : 'flex-row',
                           density === 'compact'
                             ? 'py-0.5 text-[14px]'
                             : isCollapsed
@@ -548,48 +548,56 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
                         )}
                       >
                         {isCollapsed || density === 'compact' ? (
-                          <div className="w-9 shrink-0 pt-0.5 text-right font-mono text-[10px] text-text-muted opacity-0 group-hover:opacity-100">
-                            {new Date(message.createdAt).toLocaleTimeString([], {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </div>
+                          <div className="w-8 shrink-0" />
                         ) : (
-                          <Avatar name={message.author.username} size="md" className="mt-0.5" />
+                          <Avatar name={message.author.username} size="md" className="mt-0.5 shrink-0" />
                         )}
 
-                        <div className="min-w-0 flex-1">
-                          {/* Curved reply thread indicator */}
+                        <div
+                          className={cn(
+                            'relative max-w-[82%] min-w-0 sm:max-w-[74%] lg:max-w-[68%]',
+                            isOwn ? 'items-end' : 'items-start',
+                          )}
+                        >
+                          {/* Curved reply preview chip */}
                           {repliedParent && (
-                            <div className="mb-1 flex items-center gap-1.5 text-xs text-text-muted">
+                            <div
+                              className={cn(
+                                'mb-1 flex items-center gap-1.5 text-xs text-text-muted',
+                                isOwn && 'justify-end',
+                              )}
+                            >
                               <span
                                 aria-hidden="true"
-                                className="inline-block h-3 w-5 rounded-tl-[8px] border-l-2 border-t-2 border-border"
+                                className="inline-block h-2.5 w-4 rounded-tl-[6px] border-l-2 border-t-2 border-border"
                               />
                               <span className="font-semibold text-text">
                                 {repliedParent.author.username}
                               </span>
-                              <span className="truncate">{repliedParent.content}</span>
+                              <span className="max-w-[200px] truncate">{repliedParent.content}</span>
                             </div>
                           )}
 
                           {(!isCollapsed || density === 'compact') && (
-                            <div className="flex flex-wrap items-baseline gap-2">
-                              <span className="text-sm font-semibold text-text">
-                                {message.author.username}
+                            <div
+                              className={cn(
+                                'mb-1 flex flex-wrap items-baseline gap-2 px-1',
+                                isOwn && 'justify-end',
+                              )}
+                            >
+                              <span className="text-xs font-semibold text-text">
+                                {isOwn ? 'You' : message.author.username}
                               </span>
                               {message.author.isBot && <Badge variant="teal">Bot</Badge>}
-                              {density !== 'compact' && (
-                                <time
-                                  dateTime={message.createdAt}
-                                  className="text-[11px] text-text-muted"
-                                >
-                                  {new Date(message.createdAt).toLocaleTimeString([], {
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })}
-                                </time>
-                              )}
+                              <time
+                                dateTime={message.createdAt}
+                                className="text-[11px] text-text-muted"
+                              >
+                                {new Date(message.createdAt).toLocaleTimeString([], {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </time>
                               {message.editedAt && (
                                 <span className="text-[11px] text-text-muted">(edited)</span>
                               )}
@@ -599,14 +607,14 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
                           {isEditing ? (
                             <form
                               onSubmit={(e) => void handleEditSubmit(e, message.id)}
-                              className="mt-1 space-y-2"
+                              className="mt-1 space-y-2 rounded-[16px] border border-accent bg-bg p-2.5"
                             >
                               <input
                                 type="text"
                                 value={editDraft}
                                 onChange={(e) => setEditDraft(e.target.value)}
                                 autoFocus
-                                className="w-full rounded-[10px] border border-accent bg-bg px-3 py-1.5 text-[15px] text-text outline-none"
+                                className="w-full rounded-[10px] border border-accent bg-surface-1 px-3 py-1.5 text-[15px] text-text outline-none"
                               />
                               <div className="flex gap-2">
                                 <Button type="submit" size="sm">
@@ -626,7 +634,14 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
                               </div>
                             </form>
                           ) : (
-                            <>
+                            <div
+                              className={cn(
+                                'rounded-[18px] border px-4 py-2.5 shadow-soft',
+                                isOwn
+                                  ? 'rounded-tr-[6px] border-bubble-self-border bg-bubble-self'
+                                  : 'rounded-tl-[6px] border-border/70 bg-bubble-other',
+                              )}
+                            >
                               <p className="break-words text-text leading-relaxed">
                                 {message.content}
                               </p>
@@ -685,7 +700,7 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
                                   })}
                                 </div>
                               )}
-                            </>
+                            </div>
                           )}
                         </div>
 
@@ -791,7 +806,7 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
           </div>
         )}
 
-        <div className="flex items-end gap-2 rounded-[14px] border border-border bg-surface-1 px-2.5 py-2 shadow-soft focus-within:border-accent">
+        <div className="flex items-end gap-2 rounded-[24px] border border-border bg-surface-2/90 px-3 py-2 shadow-pill focus-within:border-accent">
           <input
             ref={fileInputRef}
             type="file"
@@ -811,7 +826,7 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
           <button
             type="button"
             onClick={() => setShowGifPicker(true)}
-            className="h-7 cursor-pointer rounded-[8px] px-2 font-mono text-[11px] font-semibold text-text-muted transition hover:bg-surface-hover hover:text-text"
+            className="h-8 cursor-pointer rounded-full px-2.5 font-mono text-[11px] font-bold text-text-muted transition hover:bg-surface-hover hover:text-text"
           >
             GIF
           </button>
@@ -825,7 +840,7 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
               setDraft(e.target.value);
               if (e.target.value.trim().length > 0) emitTypingIfNeeded();
             }}
-            placeholder={`Message #${channel.name}`}
+            placeholder={`Write to #${channel.name}…`}
             aria-label={`Message #${channel.name}`}
             className="max-h-40 flex-1 resize-none bg-transparent py-1 text-[15px] text-text placeholder:text-text-muted outline-none"
           />
@@ -833,10 +848,12 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
           <Button
             type="submit"
             size="sm"
+            aria-label="Send message"
             disabled={isSending || draft.trim().length === 0}
-            className="h-8 rounded-[10px] px-3"
+            className="h-9 rounded-full px-4 font-semibold shadow-soft disabled:opacity-70"
           >
             <SendHorizontal className="h-4 w-4" />
+            <span className="hidden sm:inline">Send</span>
           </Button>
         </div>
 

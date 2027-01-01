@@ -1,10 +1,9 @@
 // client/src/pages/WorkspacePage.tsx
-// EchoSphere "Dock & Canvas" authenticated shell.
-// Coordinates Dock, collapsible RoomTree, TopBar, split view (desktop, max 2 rooms),
-// slide-over People Sheet, floating CallBar (persistent voice across navigation),
-// Ctrl/Cmd+K AppCommandPalette, Home (Friends/DMs), Space settings, and mobile bottom tabs.
+// EchoSphere "Top-Shelf Studio" authenticated shell.
+// ZERO vertical left icon rail or channel sidebar: floating StudioHeader + horizontal RoomPillStrip
+// + sculpted elevated card stage (Home Bento Dashboard, Room card, or 2-card Split View).
 
-import { Compass, Plus, X } from 'lucide-react';
+import { Compass, Hash, Plus, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -24,10 +23,10 @@ import {
 } from '@echosphere/shared';
 import AppCommandPalette from '../components/shell/AppCommandPalette';
 import CallBar from '../components/shell/CallBar';
-import Dock from '../components/shell/Dock';
 import MobileTabBar from '../components/shell/MobileTabBar';
-import RoomTree from '../components/shell/RoomTree';
-import TopBar from '../components/shell/TopBar';
+import RoomPillStrip from '../components/shell/RoomPillStrip';
+import StudioHeader from '../components/shell/StudioHeader';
+import AddFriendDialog from '../components/workspace/AddFriendDialog';
 import CreateServerModal from '../components/workspace/CreateServerModal';
 import HomeCanvas from '../components/workspace/HomeCanvas';
 import InviteModal from '../components/workspace/InviteModal';
@@ -87,10 +86,11 @@ export default function WorkspacePage() {
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [isLoadingSpaces, setIsLoadingSpaces] = useState(true);
 
-  const [isTreeOpen, setIsTreeOpen] = useState(true);
   const [isPeopleOpen, setIsPeopleOpen] = useState(false);
   const [splitRoomId, setSplitRoomId] = useState<string | null>(null);
   const [mobileSpacesOpen, setMobileSpacesOpen] = useState(false);
+  const [showAddFriend, setShowAddFriend] = useState(false);
+  const [homeRefreshSignal, setHomeRefreshSignal] = useState(0);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [showCreateSpace, setShowCreateSpace] = useState(false);
@@ -220,45 +220,45 @@ export default function WorkspacePage() {
       });
     };
 
-    const onChannelCreated = (event: Extract<DomainEvent, { type: 'channel.created' }>) => {
-      if (event.payload.channel.serverId !== routeSpaceId) return;
+    const onChannelCreated = (payload: Extract<DomainEvent, { type: 'channel.created' }>['payload']) => {
+      if (payload.channel.serverId !== routeSpaceId) return;
       setRooms((prev) =>
-        prev.some((r) => r.id === event.payload.channel.id)
+        prev.some((r) => r.id === payload.channel.id)
           ? prev
-          : [...prev, event.payload.channel].sort((a, b) => a.position - b.position),
+          : [...prev, payload.channel].sort((a, b) => a.position - b.position),
       );
     };
 
-    const onChannelUpdated = (event: Extract<DomainEvent, { type: 'channel.updated' }>) => {
-      if (event.payload.channel.serverId !== routeSpaceId) return;
+    const onChannelUpdated = (payload: Extract<DomainEvent, { type: 'channel.updated' }>['payload']) => {
+      if (payload.channel.serverId !== routeSpaceId) return;
       setRooms((prev) =>
         prev
-          .map((r) => (r.id === event.payload.channel.id ? event.payload.channel : r))
+          .map((r) => (r.id === payload.channel.id ? payload.channel : r))
           .sort((a, b) => a.position - b.position),
       );
     };
 
-    const onChannelDeleted = (event: Extract<DomainEvent, { type: 'channel.deleted' }>) => {
-      if (event.payload.serverId !== routeSpaceId) return;
-      setRooms((prev) => prev.filter((r) => r.id !== event.payload.channelId));
-      setSplitRoomId((curr) => (curr === event.payload.channelId ? null : curr));
+    const onChannelDeleted = (payload: Extract<DomainEvent, { type: 'channel.deleted' }>['payload']) => {
+      if (payload.serverId !== routeSpaceId) return;
+      setRooms((prev) => prev.filter((r) => r.id !== payload.channelId));
+      setSplitRoomId((curr) => (curr === payload.channelId ? null : curr));
     };
 
-    const onMemberJoined = (event: Extract<DomainEvent, { type: 'member.joined' }>) => {
-      if (event.payload.serverId !== routeSpaceId) return;
+    const onMemberJoined = (payload: Extract<DomainEvent, { type: 'member.joined' }>['payload']) => {
+      if (payload.serverId !== routeSpaceId) return;
       setMembers((prev) =>
-        prev.some((m) => m.userId === event.payload.member.userId)
+        prev.some((m) => m.userId === payload.member.userId)
           ? prev
-          : [...prev, event.payload.member],
+          : [...prev, payload.member],
       );
     };
 
-    const onMemberLeft = (event: Extract<DomainEvent, { type: 'member.left' }>) => {
-      if (event.payload.serverId !== routeSpaceId) return;
-      setMembers((prev) => prev.filter((m) => m.userId !== event.payload.userId));
+    const onMemberLeft = (payload: Extract<DomainEvent, { type: 'member.left' }>['payload']) => {
+      if (payload.serverId !== routeSpaceId) return;
+      setMembers((prev) => prev.filter((m) => m.userId !== payload.userId));
       setOnlineUserIds((prev) => {
         const next = new Set(prev);
-        next.delete(event.payload.userId);
+        next.delete(payload.userId);
         return next;
       });
     };
@@ -306,9 +306,8 @@ export default function WorkspacePage() {
   useEffect(() => {
     if (!socket) return;
     const onNotificationCreated = (
-      event: Extract<DomainEvent, { type: 'notification.created' }>,
+      p: Extract<DomainEvent, { type: 'notification.created' }>['payload'],
     ) => {
-      const p = event.payload;
       const incoming: NotificationPublic = {
         id: p.notificationId,
         userId: p.userId,
@@ -318,7 +317,7 @@ export default function WorkspacePage() {
         type: p.notificationType,
         excerpt: p.excerpt,
         readAt: null,
-        createdAt: event.occurredAt,
+        createdAt: new Date().toISOString(),
       };
       setNotifications((prev) =>
         prev.some((n) => n.id === incoming.id) ? prev : [incoming, ...prev],
@@ -366,7 +365,7 @@ export default function WorkspacePage() {
   const handleCreateRoom = async (name: string, type: ChannelType) => {
     if (!activeSpace) return;
     const created = await createChannelApi(activeSpace.id, { name, type });
-    setRooms((prev) => [...prev, created]);
+    setRooms((prev) => (prev.some((r) => r.id === created.id) ? prev : [...prev, created]));
     navigate(`/s/${activeSpace.id}/r/${created.id}`);
   };
 
@@ -436,158 +435,192 @@ export default function WorkspacePage() {
     : null;
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-bg text-text md:flex-row">
-      {/* Desktop Dock */}
-      <Dock
+    <div className="es-studio-backdrop flex h-screen w-screen flex-col gap-2.5 overflow-hidden p-2 text-text md:gap-3 md:p-3.5">
+      {/* Sleek Floating Top Navigation Deck (zero vertical left rail!) */}
+      <StudioHeader
         spaces={spaces}
-        activeSpaceId={activeSpace?.id ?? null}
-        isHomeActive={isHomeRoute}
-        onSelectHome={() => navigate('/home')}
+        activeSpace={activeSpace}
+        isHomeRoute={isHomeRoute}
+        user={user}
+        myStatus={myStatus}
+        unreadNotifications={unreadNotifications}
+        isPeopleOpen={isPeopleOpen}
+        isSplitActive={Boolean(splitRoom)}
+        onGoHome={() => navigate('/home')}
         onSelectSpace={(id) => navigate(`/s/${id}`)}
         onOpenCreateSpace={() => setShowCreateSpace(true)}
+        onOpenJoinInvite={() => navigate('/invite')}
+        onOpenAddFriend={() => setShowAddFriend(true)}
+        onOpenSearch={() => setShowSearch(true)}
+        onOpenNotifications={() => setShowNotifications(true)}
+        onTogglePeople={() => setIsPeopleOpen((v) => !v)}
+        onToggleSplit={handleToggleSplit}
+        onOpenStatus={() => setShowStatus(true)}
+        onOpenSpaceSettings={() => {
+          if (activeSpace) navigate(`/s/${activeSpace.id}/settings/rooms`);
+        }}
+        onLogout={handleLogout}
       />
 
-      {/* Desktop collapsible Room Tree */}
-      {isTreeOpen && (
-        <div className="hidden md:flex h-full shrink-0">
-          <RoomTree
-            space={isHomeRoute ? null : activeSpace}
-            rooms={rooms}
-            activeRoomId={activeRoom?.id ?? null}
-            participantsByChannel={participantsByChannel}
-            user={user}
-            myStatus={myStatus}
-            onSelectRoom={(roomId) => {
-              if (activeSpace) navigate(`/s/${activeSpace.id}/r/${roomId}`);
-            }}
-            onCreateRoom={handleCreateRoom}
-            onRenameRoom={handleRenameRoom}
-            onDeleteRoom={handleDeleteRoom}
-            onOpenInvites={() => setShowInvites(true)}
-            onOpenSpaceSettings={() => {
-              if (activeSpace) navigate(`/s/${activeSpace.id}/settings/overview`);
-            }}
-            onOpenStatus={() => setShowStatus(true)}
-            onDeleteSpace={handleDeleteSpace}
-            onLeaveSpace={handleLeaveSpace}
-            onLogout={handleLogout}
-          />
-        </div>
-      )}
+      {/* Horizontal Scrollable Room Pill Strip (zero inline delete traps!) */}
+      <RoomPillStrip
+        space={activeSpace}
+        rooms={rooms}
+        activeRoomId={activeRoom?.id ?? null}
+        isHomeRoute={isHomeRoute}
+        participantsByChannel={participantsByChannel}
+        onGoHome={() => navigate('/home')}
+        onSelectRoom={(roomId) => {
+          if (activeSpace) navigate(`/s/${activeSpace.id}/r/${roomId}`);
+        }}
+        onCreateRoom={handleCreateRoom}
+        onOpenInvites={() => setShowInvites(true)}
+        onOpenSpaceSettings={(tab = 'overview') => {
+          if (activeSpace) navigate(`/s/${activeSpace.id}/settings/${tab}`);
+        }}
+      />
 
-      {/* Main Canvas area */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <TopBar
-          room={isDmRoute ? dmAsChannel : activeRoom}
-          titleOverride={isHomeRoute ? 'Home' : APP_NAME}
-          isLive={isConnected}
-          unreadNotifications={unreadNotifications}
-          isTreeOpen={isTreeOpen}
-          isSplitOpen={Boolean(splitRoom)}
-          isPeopleOpen={isPeopleOpen}
-          onToggleTree={() => setIsTreeOpen((v) => !v)}
-          onOpenSearch={() => setShowSearch(true)}
-          onOpenNotifications={() => setShowNotifications(true)}
-          onTogglePeople={() => setIsPeopleOpen((v) => !v)}
-          onToggleSplit={handleToggleSplit}
-          onOpenCommandPalette={() => setPaletteOpen(true)}
-        />
-
-        <main className="relative flex min-h-0 flex-1 overflow-hidden">
-          {isHomeRoute && !isDmRoute ? (
-            <HomeCanvas onOpenDm={handleOpenDm} />
-          ) : isDmRoute && dmAsChannel && user ? (
+      {/* Sculpted Floating Card Stage */}
+      <main className="relative flex min-h-0 flex-1 gap-3 overflow-hidden">
+        {isHomeRoute && !isDmRoute ? (
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[22px] border border-border/60 bg-bg/55 shadow-card backdrop-blur-sm">
+            <HomeCanvas
+              refreshSignal={homeRefreshSignal}
+              onOpenDm={handleOpenDm}
+              onCreateSpace={() => setShowCreateSpace(true)}
+              onJoinInvite={() => navigate('/invite')}
+            />
+          </div>
+        ) : isDmRoute && dmAsChannel && user ? (
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[22px] border border-border/80 bg-surface-1/90 shadow-card">
+            <div className="flex h-12 shrink-0 items-center justify-between border-b border-border/70 px-4">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="inline-flex h-2 w-2 rounded-full bg-accent-2" />
+                <h1 className="truncate font-display text-sm font-semibold text-text">
+                  {dmAsChannel.name}
+                </h1>
+              </div>
+              <span className="text-[11px] font-medium text-text-muted">
+                {isConnected ? 'Live' : 'Reconnecting…'}
+              </span>
+            </div>
             <MessagePane channel={dmAsChannel} myRole="MEMBER" currentUserId={user.id} />
-          ) : activeSpace && activeRoom && user ? (
-            <div className="flex min-w-0 flex-1 overflow-hidden">
-              <div className="flex min-w-0 flex-1 flex-col">
-                {activeRoom.type === 'VOICE' ? (
-                  <VoiceChannelPane channel={activeRoom} currentUserId={user.id} />
+          </div>
+        ) : activeSpace && activeRoom && user ? (
+          <div className="flex min-w-0 flex-1 gap-3 overflow-hidden">
+            {/* Primary Floating Room Card */}
+            <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[22px] border border-border/80 bg-surface-1/90 shadow-card">
+              <div className="flex h-12 shrink-0 items-center justify-between border-b border-border/70 px-4">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-bg text-accent">
+                    {activeRoom.type === 'VOICE' ? (
+                      <Volume2 className="h-4 w-4 text-success" />
+                    ) : (
+                      <Hash className="h-4 w-4" />
+                    )}
+                  </div>
+                  <h1 className="truncate font-display text-[15px] font-semibold text-text">
+                    {activeRoom.name}
+                  </h1>
+                </div>
+                <span
+                  className={
+                    isConnected
+                      ? 'rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-semibold text-success'
+                      : 'rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent'
+                  }
+                >
+                  {isConnected ? 'Live' : 'Reconnecting…'}
+                </span>
+              </div>
+
+              {activeRoom.type === 'VOICE' ? (
+                <VoiceChannelPane channel={activeRoom} currentUserId={user.id} />
+              ) : (
+                <MessagePane
+                  channel={activeRoom}
+                  myRole={activeSpace.role}
+                  currentUserId={user.id}
+                />
+              )}
+            </div>
+
+            {/* Optional Second Floating Card for Desktop Split View */}
+            {splitRoom && (
+              <div className="hidden md:flex min-w-0 flex-1 flex-col overflow-hidden rounded-[22px] border border-border/80 bg-surface-1/90 shadow-card">
+                <div className="flex h-12 shrink-0 items-center justify-between border-b border-border/70 px-4">
+                  <span className="truncate font-display text-sm font-semibold text-text">
+                    {splitRoom.name}
+                  </span>
+                  <IconButton
+                    size="sm"
+                    label="Close split pane"
+                    onClick={() => setSplitRoomId(null)}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </IconButton>
+                </div>
+                {splitRoom.type === 'VOICE' ? (
+                  <VoiceChannelPane channel={splitRoom} currentUserId={user.id} />
                 ) : (
                   <MessagePane
-                    channel={activeRoom}
+                    channel={splitRoom}
                     myRole={activeSpace.role}
                     currentUserId={user.id}
                   />
                 )}
               </div>
-
-              {/* Signature Split View: second room side by side (desktop only) */}
-              {splitRoom && (
-                <div className="hidden md:flex min-w-0 flex-1 flex-col border-l border-border">
-                  <div className="flex h-10 shrink-0 items-center justify-between border-b border-border bg-surface-1 px-3">
-                    <span className="truncate font-display text-xs font-semibold text-text">
-                      Split: {splitRoom.name}
-                    </span>
-                    <IconButton
-                      size="sm"
-                      label="Close split pane"
-                      onClick={() => setSplitRoomId(null)}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </IconButton>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-1 items-center justify-center rounded-[22px] border border-border/70 bg-surface-1/80 p-6 shadow-card">
+            {isLoadingSpaces ? (
+              <p className="text-sm text-text-muted">Loading {APP_NAME}…</p>
+            ) : spaces.length === 0 ? (
+              <EmptyState
+                icon={<Compass className="h-6 w-6 text-accent" />}
+                title={`Welcome to ${APP_NAME}`}
+                description={`Create your first ${TERMS.server.toLowerCase()} or join one with an invite code.`}
+                action={
+                  <div className="flex flex-wrap justify-center gap-2.5">
+                    <Button onClick={() => setShowCreateSpace(true)}>
+                      <Plus className="h-4 w-4" /> Create {TERMS.server}
+                    </Button>
+                    <Button variant="secondary" asChild>
+                      <Link to="/invite">Join by Invite</Link>
+                    </Button>
                   </div>
-                  {splitRoom.type === 'VOICE' ? (
-                    <VoiceChannelPane channel={splitRoom} currentUserId={user.id} />
-                  ) : (
-                    <MessagePane
-                      channel={splitRoom}
-                      myRole={activeSpace.role}
-                      currentUserId={user.id}
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="flex flex-1 items-center justify-center p-6">
-              {isLoadingSpaces ? (
-                <p className="text-sm text-text-muted">Loading {APP_NAME}…</p>
-              ) : spaces.length === 0 ? (
-                <EmptyState
-                  icon={<Compass className="h-6 w-6" />}
-                  title={`Welcome to ${APP_NAME}`}
-                  description={`Create your first ${TERMS.server.toLowerCase()} or join one with an invite code.`}
-                  action={
-                    <div className="flex flex-wrap justify-center gap-2.5">
-                      <Button onClick={() => setShowCreateSpace(true)}>
-                        <Plus className="h-4 w-4" /> Create {TERMS.server}
-                      </Button>
-                      <Button variant="secondary" asChild>
-                        <Link to="/invite">Join by Invite</Link>
-                      </Button>
-                    </div>
-                  }
-                />
-              ) : (
-                <EmptyState
-                  title={`Select a ${TERMS.channel.toLowerCase()}`}
-                  description={`Pick a room from the sidebar or press Ctrl+K to jump anywhere.`}
-                />
-              )}
-            </div>
-          )}
-        </main>
+                }
+              />
+            ) : (
+              <EmptyState
+                title={`Select a ${TERMS.channel.toLowerCase()}`}
+                description="Pick a room pill above or press Ctrl+K to jump anywhere."
+              />
+            )}
+          </div>
+        )}
+      </main>
 
-        {/* Mobile bottom tab bar (<768px) */}
-        <MobileTabBar
-          activeTab={isHomeRoute ? 'home' : mobileSpacesOpen ? 'spaces' : 'spaces'}
-          onSelectHome={() => {
-            setMobileSpacesOpen(false);
-            navigate('/home');
-          }}
-          onSelectSpaces={() => setMobileSpacesOpen(true)}
-          onSelectSearch={() => setShowSearch(true)}
-          onSelectYou={() => setShowStatus(true)}
-        />
-      </div>
+      {/* Mobile bottom tab bar (<768px) */}
+      <MobileTabBar
+        activeTab={isHomeRoute ? 'home' : mobileSpacesOpen ? 'spaces' : 'spaces'}
+        onSelectHome={() => {
+          setMobileSpacesOpen(false);
+          navigate('/home');
+        }}
+        onSelectSpaces={() => setMobileSpacesOpen(true)}
+        onSelectSearch={() => setShowSearch(true)}
+        onSelectYou={() => setShowStatus(true)}
+      />
 
-      {/* Persistent floating CallBar (stays visible while browsing any room/Space) */}
+      {/* Persistent floating CallBar (hides when already viewing the active voice room so controls never overlap) */}
       <CallBar
+        activeViewRoomId={activeRoom?.id ?? null}
         onFocusCallRoom={(channelId, serverId) => navigate(`/s/${serverId}/r/${channelId}`)}
       />
 
-      {/* Slide-over Context Drawer for People (right sheet desktop / bottom sheet mobile) */}
+      {/* Slide-over Context Drawer for People */}
       <Sheet open={isPeopleOpen} onOpenChange={setIsPeopleOpen}>
         <SheetContent side="right" className="p-0">
           <div className="border-b border-border px-5 py-4">
@@ -606,71 +639,67 @@ export default function WorkspacePage() {
         </SheetContent>
       </Sheet>
 
-      {/* Mobile Spaces & Rooms drawer */}
+      {/* Mobile Spaces & Rooms picker sheet (safe — zero delete buttons!) */}
       <Sheet open={mobileSpacesOpen} onOpenChange={setMobileSpacesOpen}>
-        <SheetContent side="left" className="p-0 max-w-[320px]">
-          <SheetTitle className="sr-only">{TERMS.servers}</SheetTitle>
-          <div className="flex h-full">
-            <div className="flex w-14 flex-col items-center gap-2 border-r border-border bg-bg py-3">
+        <SheetContent side="left" className="p-4 max-w-[300px]">
+          <SheetTitle className="font-display text-lg font-bold text-text">
+            {TERMS.servers} &amp; {TERMS.channels}
+          </SheetTitle>
+          <div className="mt-4 space-y-4 overflow-y-auto">
+            <div className="flex flex-wrap gap-2">
               {spaces.map((s) => (
-                <button
+                <Button
                   key={s.id}
-                  type="button"
+                  size="sm"
+                  variant={s.id === activeSpace?.id ? 'primary' : 'secondary'}
                   onClick={() => navigate(`/s/${s.id}`)}
-                  className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-[12px] bg-surface-1 font-display text-xs font-semibold text-text hover:bg-accent hover:text-accent-ink"
                 >
-                  {s.name.slice(0, 2).toUpperCase()}
-                </button>
+                  {s.name}
+                </Button>
               ))}
-              <button
-                type="button"
+              <Button
+                size="sm"
+                variant="teal"
                 onClick={() => {
                   setMobileSpacesOpen(false);
                   setShowCreateSpace(true);
                 }}
-                aria-label="Create space"
-                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-[12px] bg-surface-1 text-accent-2"
               >
-                <Plus className="h-4 w-4" />
-              </button>
+                <Plus className="h-3.5 w-3.5" /> New
+              </Button>
             </div>
-            <div className="flex-1 overflow-hidden">
-              <RoomTree
-                space={activeSpace}
-                rooms={rooms}
-                activeRoomId={activeRoom?.id ?? null}
-                participantsByChannel={participantsByChannel}
-                user={user}
-                myStatus={myStatus}
-                onSelectRoom={(roomId) => {
-                  if (activeSpace) {
-                    navigate(`/s/${activeSpace.id}/r/${roomId}`);
-                    setMobileSpacesOpen(false);
-                  }
-                }}
-                onCreateRoom={handleCreateRoom}
-                onRenameRoom={handleRenameRoom}
-                onDeleteRoom={handleDeleteRoom}
-                onOpenInvites={() => {
-                  setMobileSpacesOpen(false);
-                  setShowInvites(true);
-                }}
-                onOpenSpaceSettings={() => {
-                  setMobileSpacesOpen(false);
-                  if (activeSpace) navigate(`/s/${activeSpace.id}/settings/overview`);
-                }}
-                onOpenStatus={() => {
-                  setMobileSpacesOpen(false);
-                  setShowStatus(true);
-                }}
-                onDeleteSpace={handleDeleteSpace}
-                onLeaveSpace={handleLeaveSpace}
-                onLogout={handleLogout}
-              />
-            </div>
+            {activeSpace && (
+              <div className="space-y-1.5">
+                {rooms.map((room) => (
+                  <button
+                    key={room.id}
+                    type="button"
+                    onClick={() => {
+                      navigate(`/s/${activeSpace.id}/r/${room.id}`);
+                      setMobileSpacesOpen(false);
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-[12px] border border-border bg-bg px-3 py-2.5 text-left text-sm font-medium text-text hover:bg-surface-2"
+                  >
+                    {room.type === 'VOICE' ? (
+                      <Volume2 className="h-4 w-4 text-success" />
+                    ) : (
+                      <Hash className="h-4 w-4 text-accent" />
+                    )}
+                    <span className="truncate">{room.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </SheetContent>
       </Sheet>
+
+      {/* Quick Add Friend Dialog (from the solid Teal header button) */}
+      <AddFriendDialog
+        open={showAddFriend}
+        onOpenChange={setShowAddFriend}
+        onSent={() => setHomeRefreshSignal((n) => n + 1)}
+      />
 
       {/* Global Ctrl/Cmd+K Command Palette */}
       <AppCommandPalette
@@ -707,12 +736,16 @@ export default function WorkspacePage() {
       {isSettingsRoute && activeSpace && (
         <SpaceSettingsModal
           space={activeSpace}
+          rooms={rooms}
           initialTab={routeSettingsTab ?? 'overview'}
           onClose={() =>
             navigate(
               activeRoom ? `/s/${activeSpace.id}/r/${activeRoom.id}` : `/s/${activeSpace.id}`,
             )
           }
+          onRenameRoom={handleRenameRoom}
+          onDeleteRoom={handleDeleteRoom}
+          onLeaveSpace={handleLeaveSpace}
           onDeleteSpace={handleDeleteSpace}
         />
       )}

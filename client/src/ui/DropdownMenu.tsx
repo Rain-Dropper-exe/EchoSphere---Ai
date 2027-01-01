@@ -6,6 +6,18 @@ import { cn } from './cn';
 
 export const DropdownMenu = DropdownMenuPrimitive.Root;
 export const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
+export const DropdownMenuLabel = ({
+  className,
+  ...props
+}: DropdownMenuPrimitive.DropdownMenuLabelProps) => (
+  <DropdownMenuPrimitive.Label
+    className={cn(
+      'px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-text-muted',
+      className,
+    )}
+    {...props}
+  />
+);
 export const DropdownMenuSeparator = ({
   className,
   ...props

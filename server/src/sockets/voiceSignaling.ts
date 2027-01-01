@@ -143,6 +143,11 @@ export function registerVoiceHandlers(
       channelId,
       participants,
     });
+    // Also notify the leaving socket directly since socket.leave() already ran above.
+    socket.emit(VOICE_EVENTS.PARTICIPANTS, {
+      channelId,
+      participants,
+    });
   };
 
   socket.on(VOICE_EVENTS.JOIN, async (raw: unknown, ack?: (res: unknown) => void) => {

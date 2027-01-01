@@ -17,10 +17,11 @@ import { useVoiceStore } from '../../stores/voiceStore';
 import { IconButton, cn } from '../../ui';
 
 interface CallBarProps {
+  activeViewRoomId?: string | null;
   onFocusCallRoom: (channelId: string, serverId: string) => void;
 }
 
-export default function CallBar({ onFocusCallRoom }: CallBarProps) {
+export default function CallBar({ activeViewRoomId, onFocusCallRoom }: CallBarProps) {
   const activeChannel = useVoiceStore((s) => s.activeChannel);
   const joined = useVoiceStore((s) => s.joined);
   const muted = useVoiceStore((s) => s.muted);
@@ -33,7 +34,8 @@ export default function CallBar({ onFocusCallRoom }: CallBarProps) {
   const toggleScreenShare = useVoiceStore((s) => s.toggleScreenShare);
   const leave = useVoiceStore((s) => s.leave);
 
-  if (!joined || !activeChannel) {
+  // Hide CallBar when the user is already viewing the active voice room (prevents overlapping its controls).
+  if (!joined || !activeChannel || activeViewRoomId === activeChannel.id) {
     return null;
   }
 
