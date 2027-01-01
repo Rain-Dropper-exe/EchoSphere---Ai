@@ -2,7 +2,7 @@
 // GET /health (liveness), GET /ready (readiness: all ok, Postgres down, Redis down, both down -> 503),
 // and the shared 404 error contract.
 
-import { ErrorResponseSchema, HealthResponseSchema, ReadyResponseSchema } from '@discord/shared';
+import { ErrorResponseSchema, HealthResponseSchema, ReadyResponseSchema } from '@echosphere/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';

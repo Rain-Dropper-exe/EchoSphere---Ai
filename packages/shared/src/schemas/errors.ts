@@ -1,5 +1,5 @@
 // Shared error response contract used by both the server and the React client.
-// Defining this once in @discord/shared guarantees every API error uses the exact
+// Defining this once in @echosphere/shared guarantees every API error uses the exact
 // same { error: { code, message } } shape everywhere in the app.
 
 // Zod is a TypeScript-first schema validation library. We define a schema once

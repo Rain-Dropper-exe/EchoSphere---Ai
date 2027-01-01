@@ -1,17 +1,18 @@
 // client/src/pages/StatusPage.tsx
 // System health monitor preserved from V1 at /status.
-// Fetches GET /health and GET /ready, validates both responses at runtime with @discord/shared Zod schemas,
+// Fetches GET /health and GET /ready, validates both responses at runtime with @echosphere/shared Zod schemas,
 // and displays server liveness, dependency readiness (Postgres & Redis), uptime, and any errors.
 
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  APP_NAME,
   HealthResponseSchema,
   ReadyResponseSchema,
   type HealthResponse,
   type ReadyResponse,
   type ServiceCheckStatus,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { API_BASE_URL } from '../lib/api';
 
 function formatUptime(totalSeconds: number): string {
@@ -156,7 +157,7 @@ export default function StatusPage() {
             </div>
             <div>
               <h1 className="text-lg font-semibold leading-tight text-[#f2f3f5]">
-                Discord Clone — System Status
+                {APP_NAME} — System Status
               </h1>
               <p className="text-xs text-[#949ba4]">
                 Live API &amp; Dependency Probes

@@ -1,23 +1,26 @@
 // client/src/components/workspace/VoiceChannelPane.tsx
-// Voice/video/screen-share channel UI backed by VoiceClient (mediasoup-client SFU) and Socket.IO.
-// Renders live local & remote <video> tiles, <audio autoPlay> streams (muted when deafened),
-// speaking rings, and mic/deafen/camera/screen-share controls with clean disconnect teardown.
+// Voice/video/screen-share room view backed by the app-level useVoiceStore.
+// Calls persist across room/Space navigation; this component only displays & controls the active call.
 
-import { useEffect, useRef, useState } from 'react';
 import {
-  VOICE_EVENTS,
-  type ChannelPublic,
-  type MediaKind,
-  type MediaSource,
-  type VoiceParticipantState,
-} from '@discord/shared';
-import { VoiceClient, type RemoteStreamEntry } from '../../lib/voiceClient';
-import { useSocket } from '../../providers/socketContext';
+  Headphones,
+  HeadphoneOff,
+  Mic,
+  MicOff,
+  MonitorUp,
+  PhoneOff,
+  Video,
+  VideoOff,
+  Volume2,
+} from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { TERMS, type ChannelPublic } from '@echosphere/shared';
+import { useVoiceStore } from '../../stores/voiceStore';
+import { Avatar, Badge, Button, EmptyState, cn } from '../../ui';
 
 interface VoiceChannelPaneProps {
   channel: ChannelPublic;
   currentUserId: string;
-  onLeave?: () => void;
 }
 
 function StreamVideo({
@@ -30,11 +33,9 @@ function StreamVideo({
   label: string;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-
   useEffect(() => {
-    const el = videoRef.current;
-    if (el) {
-      el.srcObject = stream;
+    if (videoRef.current) {
+      videoRef.current.srcObject = stream;
     }
   }, [stream]);
 
@@ -45,310 +46,55 @@ function StreamVideo({
       playsInline
       muted={muted}
       aria-label={label}
-      className="h-full w-full rounded-lg bg-black object-cover"
+      className="h-full w-full rounded-[12px] bg-black object-cover"
     />
   );
 }
 
 function RemoteAudio({ stream, deafened }: { stream: MediaStream; deafened: boolean }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
-
   useEffect(() => {
-    const el = audioRef.current;
-    if (el) {
-      el.srcObject = stream;
-      el.muted = deafened;
+    if (audioRef.current) {
+      audioRef.current.srcObject = stream;
+      audioRef.current.muted = deafened;
     }
   }, [stream, deafened]);
-
   return <audio ref={audioRef} autoPlay muted={deafened} className="hidden" />;
 }
 
-export default function VoiceChannelPane({
-  channel,
-  currentUserId,
-  onLeave,
-}: VoiceChannelPaneProps) {
-  const { socket, isConnected } = useSocket();
-  const voiceClientRef = useRef<VoiceClient | null>(null);
+export default function VoiceChannelPane({ channel, currentUserId }: VoiceChannelPaneProps) {
+  const activeChannel = useVoiceStore((s) => s.activeChannel);
+  const joined = useVoiceStore((s) => s.joined);
+  const isJoining = useVoiceStore((s) => s.isJoining);
+  const participantsByChannel = useVoiceStore((s) => s.participantsByChannel);
+  const muted = useVoiceStore((s) => s.muted);
+  const deafened = useVoiceStore((s) => s.deafened);
+  const cameraOn = useVoiceStore((s) => s.cameraOn);
+  const screenSharing = useVoiceStore((s) => s.screenSharing);
+  const localCameraStream = useVoiceStore((s) => s.localCameraStream);
+  const localScreenStream = useVoiceStore((s) => s.localScreenStream);
+  const remoteStreams = useVoiceStore((s) => s.remoteStreams);
+  const error = useVoiceStore((s) => s.error);
 
-  const [joined, setJoined] = useState(false);
-  const [isJoining, setIsJoining] = useState(false);
-  const [participants, setParticipants] = useState<VoiceParticipantState[]>([]);
-  const [muted, setMuted] = useState(false);
-  const [deafened, setDeafened] = useState(false);
-  const [cameraOn, setCameraOn] = useState(false);
-  const [screenSharing, setScreenSharing] = useState(false);
-  const [localCameraStream, setLocalCameraStream] = useState<MediaStream | null>(null);
-  const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
-  const [remoteStreams, setRemoteStreams] = useState<RemoteStreamEntry[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const join = useVoiceStore((s) => s.join);
+  const leave = useVoiceStore((s) => s.leave);
+  const toggleMute = useVoiceStore((s) => s.toggleMute);
+  const toggleDeafen = useVoiceStore((s) => s.toggleDeafen);
+  const toggleCamera = useVoiceStore((s) => s.toggleCamera);
+  const toggleScreenShare = useVoiceStore((s) => s.toggleScreenShare);
 
-  // Teardown active WebRTC session and reset UI when switching channels or unmounting.
-  useEffect(() => {
-    return () => {
-      voiceClientRef.current?.leave();
-      voiceClientRef.current = null;
-    };
-  }, [channel.id]);
+  const isInThisRoom = joined && activeChannel?.id === channel.id;
+  const participants = participantsByChannel.get(channel.id) ?? [];
 
-  useEffect(() => {
-    setJoined(false);
-    setIsJoining(false);
-    setParticipants([]);
-    setMuted(false);
-    setDeafened(false);
-    setCameraOn(false);
-    setScreenSharing(false);
-    setLocalCameraStream(null);
-    setLocalScreenStream(null);
-    setRemoteStreams([]);
-    setError(null);
-  }, [channel.id]);
-
-  useEffect(() => {
-    if (!socket) {
-      return;
-    }
-
-    const onParticipants = (payload: {
-      channelId: string;
-      participants: VoiceParticipantState[];
-    }) => {
-      if (payload.channelId !== channel.id) {
-        return;
-      }
-      setParticipants(payload.participants);
-    };
-
-    const onSpeaking = (payload: {
-      channelId: string;
-      userId: string;
-      speaking: boolean;
-    }) => {
-      if (payload.channelId !== channel.id) {
-        return;
-      }
-      setParticipants((prev) =>
-        prev.map((p) => (p.userId === payload.userId ? { ...p, speaking: payload.speaking } : p)),
-      );
-    };
-
-    const onStateUpdated = (payload: {
-      channelId: string;
-      participant: VoiceParticipantState;
-    }) => {
-      if (payload.channelId !== channel.id) {
-        return;
-      }
-      setParticipants((prev) =>
-        prev.map((p) => (p.userId === payload.participant.userId ? payload.participant : p)),
-      );
-    };
-
-    const onNewProducer = (payload: {
-      channelId: string;
-      producerId: string;
-      userId: string;
-      kind: MediaKind;
-      source: MediaSource;
-    }) => {
-      if (payload.channelId !== channel.id || payload.userId === currentUserId) {
-        return;
-      }
-      const client = voiceClientRef.current;
-      if (!client) {
-        return;
-      }
-      void client
-        .consumeProducer(payload.producerId, payload.userId, payload.source)
-        .then(() => {
-          setRemoteStreams(client.getRemoteStreams());
-        })
-        .catch((err: unknown) => {
-          setError(err instanceof Error ? err.message : 'Failed to receive peer media stream.');
-        });
-    };
-
-    const onProducerClosed = (payload: {
-      channelId: string;
-      producerId: string;
-    }) => {
-      if (payload.channelId !== channel.id) {
-        return;
-      }
-      const client = voiceClientRef.current;
-      if (!client) {
-        return;
-      }
-      client.closeProducer(payload.producerId);
-      setRemoteStreams(client.getRemoteStreams());
-    };
-
-    socket.on(VOICE_EVENTS.PARTICIPANTS, onParticipants);
-    socket.on(VOICE_EVENTS.SPEAKING, onSpeaking);
-    socket.on(VOICE_EVENTS.STATE_UPDATED, onStateUpdated);
-    socket.on(VOICE_EVENTS.NEW_PRODUCER, onNewProducer);
-    socket.on(VOICE_EVENTS.PRODUCER_CLOSED, onProducerClosed);
-
-    return () => {
-      socket.off(VOICE_EVENTS.PARTICIPANTS, onParticipants);
-      socket.off(VOICE_EVENTS.SPEAKING, onSpeaking);
-      socket.off(VOICE_EVENTS.STATE_UPDATED, onStateUpdated);
-      socket.off(VOICE_EVENTS.NEW_PRODUCER, onNewProducer);
-      socket.off(VOICE_EVENTS.PRODUCER_CLOSED, onProducerClosed);
-    };
-  }, [socket, channel.id, currentUserId]);
-
-  const emitState = (
-    next: Partial<{
-      muted: boolean;
-      deafened: boolean;
-      cameraOn: boolean;
-      screenSharing: boolean;
-    }>,
-  ) => {
-    if (!socket || !joined) {
-      return;
-    }
-    socket.emit(VOICE_EVENTS.STATE, {
-      channelId: channel.id,
-      ...next,
-    });
-  };
-
-  const handleJoin = async () => {
-    if (!socket || !isConnected) {
-      setError('Socket connection is not ready yet.');
-      return;
-    }
-
-    setIsJoining(true);
-    setError(null);
-    const client = new VoiceClient(socket, channel.id);
-    voiceClientRef.current = client;
-
-    try {
-      const { participants: initialParticipants, existingProducers } = await client.join();
-      setJoined(true);
-      setParticipants(initialParticipants);
-
-      // Consume any peers already publishing audio/video/screen.
-      await Promise.all(
-        existingProducers
-          .filter((p) => p.userId !== currentUserId)
-          .map((p) =>
-            client.consumeProducer(p.producerId, p.userId, p.source).catch(() => undefined),
-          ),
-      );
-      setRemoteStreams(client.getRemoteStreams());
-
-      // Try starting the microphone automatically; allow listen-only if permission is denied.
-      try {
-        await client.startMic();
-      } catch {
-        setMuted(true);
-        setError('Microphone permission denied or unavailable — joined listen-only.');
-        socket.emit(VOICE_EVENTS.STATE, { channelId: channel.id, muted: true });
-      }
-    } catch (err) {
-      client.leave();
-      voiceClientRef.current = null;
-      setError(err instanceof Error ? err.message : 'Failed to join voice channel.');
-    } finally {
-      setIsJoining(false);
-    }
-  };
-
-  const handleLeave = () => {
-    voiceClientRef.current?.leave();
-    voiceClientRef.current = null;
-    setJoined(false);
-    setMuted(false);
-    setDeafened(false);
-    setCameraOn(false);
-    setScreenSharing(false);
-    setLocalCameraStream(null);
-    setLocalScreenStream(null);
-    setRemoteStreams([]);
-    onLeave?.();
-  };
-
-  const handleToggleMute = () => {
-    const next = !muted;
-    setMuted(next);
-    voiceClientRef.current?.setMuted(next);
-    emitState({ muted: next });
-  };
-
-  const handleToggleDeafen = () => {
-    const next = !deafened;
-    setDeafened(next);
-    emitState({ deafened: next });
-  };
-
-  const handleToggleCamera = async () => {
-    const client = voiceClientRef.current;
-    if (!client) {
-      return;
-    }
-    setError(null);
-    if (cameraOn) {
-      client.stopCamera();
-      setLocalCameraStream(null);
-      setCameraOn(false);
-      emitState({ cameraOn: false });
-      return;
-    }
-    try {
-      const stream = await client.startCamera();
-      setLocalCameraStream(stream);
-      setCameraOn(true);
-      emitState({ cameraOn: true });
-    } catch (err) {
-      setError(
-        err instanceof Error ? `Camera unavailable: ${err.message}` : 'Camera permission denied.',
-      );
-    }
-  };
-
-  const handleToggleScreenShare = async () => {
-    const client = voiceClientRef.current;
-    if (!client) {
-      return;
-    }
-    setError(null);
-    if (screenSharing) {
-      client.stopScreenShare();
-      setLocalScreenStream(null);
-      setScreenSharing(false);
-      emitState({ screenSharing: false });
-      return;
-    }
-    try {
-      const stream = await client.startScreenShare(() => {
-        setLocalScreenStream(null);
-        setScreenSharing(false);
-        socket?.emit(VOICE_EVENTS.STATE, { channelId: channel.id, screenSharing: false });
-      });
-      setLocalScreenStream(stream);
-      setScreenSharing(true);
-      emitState({ screenSharing: true });
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? `Screen share cancelled or unavailable: ${err.message}`
-          : 'Screen share failed.',
-      );
-    }
-  };
-
-  const remoteAudioStreams = remoteStreams.filter((entry) => entry.kind === 'audio');
-  const remoteScreenStreams = remoteStreams.filter(
-    (entry) => entry.kind === 'video' && entry.source === 'screen',
-  );
+  const remoteAudioStreams = isInThisRoom
+    ? remoteStreams.filter((entry) => entry.kind === 'audio')
+    : [];
+  const remoteScreenStreams = isInThisRoom
+    ? remoteStreams.filter((entry) => entry.kind === 'video' && entry.source === 'screen')
+    : [];
 
   const findRemoteCameraStream = (userId: string): MediaStream | null => {
+    if (!isInThisRoom) return null;
     return (
       remoteStreams.find(
         (entry) => entry.userId === userId && entry.kind === 'video' && entry.source === 'camera',
@@ -357,42 +103,29 @@ export default function VoiceChannelPane({
   };
 
   return (
-    <section className="flex min-w-0 flex-1 flex-col bg-[#1e1f22] text-[#f2f3f5]">
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-[#111214] bg-[#2b2d31] px-4">
-        <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="text-sm text-[#949ba4]">
-            🔊
-          </span>
-          <h1 className="text-sm font-semibold">{channel.name}</h1>
-        </div>
-        <span className="text-xs text-[#949ba4]">
-          {participants.length} participant{participants.length === 1 ? '' : 's'}
-        </span>
-      </header>
-
-      {/* Hidden audio elements play remote peer microphones (muted when deafened). */}
+    <section className="flex min-w-0 flex-1 flex-col bg-bg">
       {remoteAudioStreams.map((entry) => (
         <RemoteAudio key={entry.producerId} stream={entry.stream} deafened={deafened} />
       ))}
 
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 overflow-y-auto p-6">
+      <div className="flex flex-1 flex-col items-center justify-center gap-5 overflow-y-auto p-6">
         {error && (
           <div
             role="alert"
-            className="max-w-md rounded-md border border-[#da373c]/40 bg-[#da373c]/10 px-3 py-2 text-xs text-[#f27477]"
+            className="max-w-md rounded-[12px] border border-danger/40 bg-danger-soft px-4 py-2.5 text-sm text-danger"
           >
             {error}
           </div>
         )}
 
-        {(localScreenStream || remoteScreenStreams.length > 0) && (
+        {(isInThisRoom && (localScreenStream || remoteScreenStreams.length > 0)) && (
           <div className="grid w-full max-w-5xl grid-cols-1 gap-3 md:grid-cols-2">
             {localScreenStream && (
-              <div className="relative h-64 overflow-hidden rounded-xl border border-[#5865f2] bg-black">
+              <div className="relative h-64 overflow-hidden rounded-[14px] border border-accent bg-black shadow-elevated">
                 <StreamVideo stream={localScreenStream} muted label="Your screen share" />
-                <span className="absolute bottom-2 left-2 rounded bg-black/70 px-2 py-0.5 text-[11px] font-medium text-white">
+                <Badge variant="accent" className="absolute bottom-2.5 left-2.5">
                   Your screen
-                </span>
+                </Badge>
               </div>
             )}
             {remoteScreenStreams.map((entry) => {
@@ -400,15 +133,15 @@ export default function VoiceChannelPane({
               return (
                 <div
                   key={entry.producerId}
-                  className="relative h-64 overflow-hidden rounded-xl border border-[#3f4147] bg-black"
+                  className="relative h-64 overflow-hidden rounded-[14px] border border-border bg-black shadow-elevated"
                 >
                   <StreamVideo
                     stream={entry.stream}
                     label={`${owner?.username ?? 'Peer'} screen share`}
                   />
-                  <span className="absolute bottom-2 left-2 rounded bg-black/70 px-2 py-0.5 text-[11px] font-medium text-white">
+                  <Badge className="absolute bottom-2.5 left-2.5">
                     {owner?.username ?? 'Peer'}&apos;s screen
-                  </span>
+                  </Badge>
                 </div>
               );
             })}
@@ -416,24 +149,31 @@ export default function VoiceChannelPane({
         )}
 
         {participants.length === 0 ? (
-          <div className="text-center">
-            <p className="text-lg font-semibold">Voice channel is quiet</p>
-            <p className="mt-1 text-sm text-[#949ba4]">
-              Join to start live WebRTC audio, video, and screen sharing through the mediasoup SFU.
-            </p>
-          </div>
+          <EmptyState
+            icon={<Volume2 className="h-6 w-6" />}
+            title={`${channel.name} is quiet`}
+            description={`Join this ${TERMS.voiceChannel.toLowerCase()} to talk, share video, or present your screen. Your call stays active while you browse other rooms.`}
+            action={
+              !isInThisRoom && (
+                <Button variant="teal" size="lg" loading={isJoining} onClick={() => void join(channel)}>
+                  {isJoining ? 'Connecting…' : `Join ${TERMS.voiceChannel}`}
+                </Button>
+              )
+            }
+          />
         ) : (
           <div className="grid w-full max-w-4xl grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {participants.map((p) => {
               const isSelf = p.userId === currentUserId;
-              const videoStream = isSelf ? localCameraStream : findRemoteCameraStream(p.userId);
+              const videoStream = isSelf && isInThisRoom ? localCameraStream : findRemoteCameraStream(p.userId);
 
               return (
                 <div
                   key={p.userId}
-                  className={`relative flex h-44 flex-col items-center justify-center overflow-hidden rounded-xl border-2 bg-[#2b2d31] transition ${
-                    p.speaking ? 'border-[#23a55a]' : 'border-[#3f4147]'
-                  }`}
+                  className={cn(
+                    'relative flex h-48 flex-col items-center justify-center overflow-hidden rounded-[14px] border border-border bg-surface-1 p-4 shadow-soft transition',
+                    p.speaking && 'es-speaking-ring border-success',
+                  )}
                 >
                   {videoStream ? (
                     <StreamVideo
@@ -442,42 +182,24 @@ export default function VoiceChannelPane({
                       label={`${p.username} camera`}
                     />
                   ) : (
-                    <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#5865f2] text-lg font-bold text-white">
-                      {p.username.slice(0, 2).toUpperCase()}
-                    </div>
+                    <Avatar name={p.username} size="xl" speaking={p.speaking} />
                   )}
 
                   <div
-                    className={`${
+                    className={cn(
+                      'flex flex-wrap items-center justify-center gap-1.5',
                       videoStream
-                        ? 'absolute bottom-2 left-2 right-2 flex items-center justify-between rounded bg-black/65 px-2 py-1'
-                        : 'mt-3 flex flex-col items-center'
-                    }`}
+                        ? 'absolute bottom-2.5 left-2.5 right-2.5 justify-between rounded-[10px] bg-black/65 px-2.5 py-1 text-white'
+                        : 'mt-3',
+                    )}
                   >
-                    <p className="truncate text-xs font-semibold text-white">
+                    <span className="truncate text-sm font-semibold">
                       {p.username} {isSelf ? '(you)' : ''}
-                    </p>
-                    <div className="flex flex-wrap justify-center gap-1 text-[10px] text-[#949ba4]">
-                      {p.muted && (
-                        <span className="rounded bg-[#1e1f22] px-1.5 py-0.5 text-[#f27477]">
-                          Muted
-                        </span>
-                      )}
-                      {p.deafened && (
-                        <span className="rounded bg-[#1e1f22] px-1.5 py-0.5 text-[#f27477]">
-                          Deafened
-                        </span>
-                      )}
-                      {p.cameraOn && !videoStream && (
-                        <span className="rounded bg-[#23a55a]/20 px-1.5 py-0.5 text-[#23a55a]">
-                          Camera
-                        </span>
-                      )}
-                      {p.screenSharing && (
-                        <span className="rounded bg-[#5865f2]/25 px-1.5 py-0.5 text-[#a3abff]">
-                          Screen
-                        </span>
-                      )}
+                    </span>
+                    <div className="flex gap-1">
+                      {p.muted && <Badge variant="danger">Muted</Badge>}
+                      {p.deafened && <Badge variant="danger">Deafened</Badge>}
+                      {p.screenSharing && <Badge variant="accent">Screen</Badge>}
                     </div>
                   </div>
                 </div>
@@ -487,67 +209,42 @@ export default function VoiceChannelPane({
         )}
       </div>
 
-      <footer className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-[#111214] bg-[#232428] p-4">
-        {!joined ? (
-          <button
-            type="button"
-            disabled={isJoining}
-            onClick={() => void handleJoin()}
-            className="cursor-pointer rounded-md bg-[#23a55a] px-6 py-2 text-sm font-medium text-white hover:bg-[#1e8e4c] disabled:opacity-60"
-          >
-            {isJoining ? 'Connecting…' : 'Join Voice'}
-          </button>
+      {/* Room controls footer */}
+      <footer className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-border bg-surface-1 p-3.5">
+        {!isInThisRoom ? (
+          <Button variant="teal" loading={isJoining} onClick={() => void join(channel)}>
+            {isJoining ? 'Connecting…' : `Join ${channel.name}`}
+          </Button>
         ) : (
           <>
-            <button
-              type="button"
-              onClick={handleToggleMute}
-              className={`cursor-pointer rounded-md px-4 py-2 text-xs font-medium ${
-                muted ? 'bg-[#da373c] text-white' : 'bg-[#313338] text-[#dbdee1] hover:bg-[#404249]'
-              }`}
-            >
+            <Button variant={muted ? 'danger' : 'secondary'} size="sm" onClick={toggleMute}>
+              {muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
               {muted ? 'Unmute' : 'Mute'}
-            </button>
-            <button
-              type="button"
-              onClick={handleToggleDeafen}
-              className={`cursor-pointer rounded-md px-4 py-2 text-xs font-medium ${
-                deafened
-                  ? 'bg-[#da373c] text-white'
-                  : 'bg-[#313338] text-[#dbdee1] hover:bg-[#404249]'
-              }`}
-            >
+            </Button>
+            <Button variant={deafened ? 'danger' : 'secondary'} size="sm" onClick={toggleDeafen}>
+              {deafened ? <HeadphoneOff className="h-4 w-4" /> : <Headphones className="h-4 w-4" />}
               {deafened ? 'Undeafen' : 'Deafen'}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleToggleCamera()}
-              className={`cursor-pointer rounded-md px-4 py-2 text-xs font-medium ${
-                cameraOn
-                  ? 'bg-[#23a55a] text-white'
-                  : 'bg-[#313338] text-[#dbdee1] hover:bg-[#404249]'
-              }`}
+            </Button>
+            <Button
+              variant={cameraOn ? 'teal' : 'secondary'}
+              size="sm"
+              onClick={() => void toggleCamera()}
             >
+              {cameraOn ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
               {cameraOn ? 'Stop Camera' : 'Camera'}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleToggleScreenShare()}
-              className={`cursor-pointer rounded-md px-4 py-2 text-xs font-medium ${
-                screenSharing
-                  ? 'bg-[#5865f2] text-white'
-                  : 'bg-[#313338] text-[#dbdee1] hover:bg-[#404249]'
-              }`}
+            </Button>
+            <Button
+              variant={screenSharing ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={() => void toggleScreenShare()}
             >
+              <MonitorUp className="h-4 w-4" />
               {screenSharing ? 'Stop Share' : 'Share Screen'}
-            </button>
-            <button
-              type="button"
-              onClick={handleLeave}
-              className="cursor-pointer rounded-md bg-[#da373c] px-4 py-2 text-xs font-medium text-white hover:bg-[#b82d31]"
-            >
-              Disconnect
-            </button>
+            </Button>
+            <Button variant="danger" size="sm" onClick={leave}>
+              <PhoneOff className="h-4 w-4" />
+              Leave
+            </Button>
           </>
         )}
       </footer>

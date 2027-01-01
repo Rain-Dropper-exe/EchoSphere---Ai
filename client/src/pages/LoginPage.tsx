@@ -1,11 +1,11 @@
 // client/src/pages/LoginPage.tsx
-// Sign-in form validated against LoginRequestSchema from @discord/shared.
+// Sign-in form validated against LoginRequestSchema from @echosphere/shared.
 // Calls POST /api/v1/auth/login, stores the returned access token in memory via Zustand,
 // and supports Google/GitHub OAuth plus oauth_failed feedback from callback redirects.
 
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { LoginRequestSchema } from '@discord/shared';
+import { APP_NAME, LoginRequestSchema } from '@echosphere/shared';
 import AuthLayout from '../components/AuthLayout';
 import OAuthButtons from '../components/OAuthButtons';
 import { ApiError, loginApi } from '../lib/api';
@@ -57,7 +57,7 @@ export default function LoginPage() {
   };
 
   return (
-    <AuthLayout title="Welcome back!" subtitle="Sign in to continue to Discord Clone">
+    <AuthLayout title="Welcome back!" subtitle={`Sign in to continue to ${APP_NAME}`}>
       {error && (
         <div
           role="alert"

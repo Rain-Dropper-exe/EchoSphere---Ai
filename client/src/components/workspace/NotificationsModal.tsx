@@ -2,7 +2,7 @@
 // Displays mention/@everyone notifications created by the BullMQ worker.
 // Supports marking individual notifications or all notifications as read, and jumping to the channel.
 
-import type { NotificationPublic } from '@discord/shared';
+import type { NotificationPublic } from '@echosphere/shared';
 
 interface NotificationsModalProps {
   notifications: NotificationPublic[];

@@ -1,6 +1,6 @@
 // Shared V3 workspace API contract: servers, members, RBAC permissions, channels,
 // messages (cursor pagination), invites, and bot tokens.
-// Exporting ROLE_PERMISSIONS and hasPermission from @discord/shared lets the server
+// Exporting ROLE_PERMISSIONS and hasPermission from @echosphere/shared lets the server
 // enforce security and the client hide unavailable actions from one source of truth.
 
 import { z } from 'zod';

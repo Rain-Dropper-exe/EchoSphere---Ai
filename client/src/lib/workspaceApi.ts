@@ -28,7 +28,7 @@ import {
   type ServerDetail,
   type ServerMemberPublic,
   type ServerSummary,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { ApiError, apiFetch, parseErrorResponse } from './api';
 
 async function parseJsonOrThrow<T>(

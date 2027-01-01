@@ -4,7 +4,7 @@
 
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { PRESIGN_EXPIRES_IN_SECONDS } from '@discord/shared';
+import { PRESIGN_EXPIRES_IN_SECONDS } from '@echosphere/shared';
 import { env } from './env.js';
 
 // Sign URLs using S3_PUBLIC_ENDPOINT so Docker-internal `http://minio:9000`

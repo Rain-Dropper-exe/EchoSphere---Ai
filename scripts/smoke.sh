@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end live smoke test script for the Discord Clone stack (V1-V7).
+# End-to-end live smoke test script for the EchoSphere stack (V1-V7).
 # Reusable by Jenkins CI in V8. Uses curl + node (no jq dependency required).
 # Exits non-zero immediately on the first failed assertion.
 

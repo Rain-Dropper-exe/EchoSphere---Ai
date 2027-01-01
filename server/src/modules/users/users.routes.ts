@@ -6,7 +6,7 @@ import {
   type ActivityType,
   type MeResponse,
   type UserStatusResponse,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { Router } from 'express';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';

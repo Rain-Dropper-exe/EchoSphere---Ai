@@ -7,7 +7,7 @@ import {
   ReorderChannelsRequestSchema,
   type ChannelResponse,
   type ListChannelsResponse,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { Router } from 'express';
 import { AppError } from '../../middleware/errorHandler.js';
 import { requireAuth } from '../../middleware/requireAuth.js';

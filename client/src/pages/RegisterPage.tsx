@@ -1,10 +1,10 @@
 // client/src/pages/RegisterPage.tsx
-// Account registration form validated against RegisterRequestSchema from @discord/shared.
+// Account registration form validated against RegisterRequestSchema from @echosphere/shared.
 // Calls POST /api/v1/auth/register, stores the returned access token in memory, and redirects home.
 
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { PASSWORD_MIN_LENGTH, RegisterRequestSchema } from '@discord/shared';
+import { APP_NAME, PASSWORD_MIN_LENGTH, RegisterRequestSchema } from '@echosphere/shared';
 import AuthLayout from '../components/AuthLayout';
 import OAuthButtons from '../components/OAuthButtons';
 import { ApiError, registerApi } from '../lib/api';
@@ -52,7 +52,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <AuthLayout title="Create an account" subtitle="Join Discord Clone in seconds">
+    <AuthLayout title="Create an account" subtitle={`Join ${APP_NAME} in seconds`}>
       {error && (
         <div
           role="alert"

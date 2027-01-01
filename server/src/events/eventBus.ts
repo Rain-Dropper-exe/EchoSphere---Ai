@@ -3,7 +3,7 @@
 // Decoupling writers from consumers lets Socket.IO, webhooks (V5), and AI agents (V18+)
 // react independently to the same stream without core modules importing them.
 
-import { DomainEventSchema, type DomainEvent } from '@discord/shared';
+import { DomainEventSchema, type DomainEvent } from '@echosphere/shared';
 import { logger } from '../lib/logger.js';
 import { redis } from '../lib/redis.js';
 import { redisKeys } from '../lib/redisKeys.js';
@@ -103,7 +103,7 @@ export function startEventConsumer(onEvent: (event: DomainEvent) => void): void 
         }
       } catch (err) {
         if (!consumerRunning) break;
-        logger.warn({ err }, 'Event bus consumer loop error — retrying');
+        logger.warn({ err }, 'Event bus consumer loop error â€” retrying');
         await new Promise((resolve) => setTimeout(resolve, 1000));
       }
     }

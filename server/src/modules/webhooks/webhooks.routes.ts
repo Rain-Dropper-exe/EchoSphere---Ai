@@ -9,7 +9,7 @@ import {
   type ListWebhookDeliveriesResponse,
   type ListWebhooksResponse,
   type WebhookEventType,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { Router } from 'express';
 import { createId } from '../../lib/id.js';
 import { prisma } from '../../lib/prisma.js';

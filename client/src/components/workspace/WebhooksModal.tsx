@@ -10,7 +10,7 @@ import {
   type WebhookDeliveryPublic,
   type WebhookEventType,
   type WebhookPublic,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import {
   createWebhookApi,
   deleteWebhookApi,

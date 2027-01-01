@@ -1,8 +1,8 @@
 // Express RBAC middleware for server-scoped routes.
 // Always checks server membership FIRST, attaches `req.serverMembership`,
-// and lets subsequent guards check role or declarative permission from @discord/shared.
+// and lets subsequent guards check role or declarative permission from @echosphere/shared.
 
-import { hasPermission, type Permission, type ServerRole } from '@discord/shared';
+import { hasPermission, type Permission, type ServerRole } from '@echosphere/shared';
 import type { NextFunction, Request, Response } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { AppError } from './errorHandler.js';

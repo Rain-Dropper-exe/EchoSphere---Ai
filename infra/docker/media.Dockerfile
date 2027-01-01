@@ -25,15 +25,15 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY media/package.json ./media/
 
-# Install dependencies needed by @discord/shared and the media service.
-RUN pnpm install --filter @discord/shared... --filter media...
+# Install dependencies needed by @echosphere/shared and the media service.
+RUN pnpm install --filter @echosphere/shared... --filter media...
 
 # Copy shared contract and media source code.
 COPY packages/shared ./packages/shared
 COPY media ./media
 
-# Build @discord/shared so media can import runtime Zod schemas if needed.
-RUN pnpm --filter @discord/shared build
+# Build @echosphere/shared so media can import runtime Zod schemas if needed.
+RUN pnpm --filter @echosphere/shared build
 
 # Internal HTTP signaling control port (not exposed to browsers; server talks to media:4000).
 EXPOSE 4000

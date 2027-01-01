@@ -1,8 +1,8 @@
 // Central Express error handling middleware and 404 fallback handler.
 // Guarantees every error response across the API follows the shared
-// { error: { code, message } } contract defined in @discord/shared.
+// { error: { code, message } } contract defined in @echosphere/shared.
 
-import type { ErrorResponse } from '@discord/shared';
+import type { ErrorResponse } from '@echosphere/shared';
 import type { NextFunction, Request, Response } from 'express';
 import { logger } from '../lib/logger.js';
 

@@ -54,7 +54,7 @@ const envSchema = z.object({
   S3_PUBLIC_ENDPOINT: z.string().url().default('http://localhost:9000'),
   S3_ACCESS_KEY: z.string().default('minioadmin'),
   S3_SECRET_KEY: z.string().default('minioadmin'),
-  S3_BUCKET: z.string().default('discord-uploads'),
+  S3_BUCKET: z.string().default('echosphere-uploads'),
   S3_REGION: z.string().default('us-east-1'),
 
   // V6: Optional Tenor API key for server-side GIF search proxy ("needs keys" when unset).

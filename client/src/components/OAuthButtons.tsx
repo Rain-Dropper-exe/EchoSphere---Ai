@@ -3,7 +3,7 @@
 // Queries the server so buttons reflect which OAuth strategies are actually configured via env vars.
 
 import { useEffect, useState } from 'react';
-import type { OAuthProviders } from '@discord/shared';
+import type { OAuthProviders } from '@echosphere/shared';
 import { getOAuthProvidersApi, getOAuthStartUrl } from '../lib/api';
 
 export default function OAuthButtons() {

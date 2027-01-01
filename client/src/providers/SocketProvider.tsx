@@ -7,7 +7,7 @@
 // HTTP long-polling fallback. We keep one shared socket per authenticated browser tab.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import { SOCKET_EVENTS } from '@discord/shared';
+import { SOCKET_EVENTS } from '@echosphere/shared';
 import { API_BASE_URL, silentRefresh } from '../lib/api';
 import { useAuthStore } from '../stores/authStore';
 import { SocketContext } from './socketContext';

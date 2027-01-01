@@ -8,7 +8,7 @@ import {
   type ConfirmUploadResponse,
   type DownloadUrlResponse,
   type PresignUploadResponse,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { Router } from 'express';
 import { createId } from '../../lib/id.js';
 import { prisma } from '../../lib/prisma.js';
@@ -20,6 +20,7 @@ import {
 import { AppError } from '../../middleware/errorHandler.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { getMembershipOrThrow } from '../../middleware/requireServer.js';
+import { assertCanAccessChannel } from '../messages/messages.service.js';
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_CREATED = 201;
@@ -43,15 +44,7 @@ uploadsRouter.post('/presign', async (req, res, next) => {
     }
 
     if (parsed.data.purpose === 'attachment' && parsed.data.channelId) {
-      const channel = await prisma.channel.findUnique({
-        where: { id: parsed.data.channelId },
-        select: { serverId: true },
-      });
-      if (!channel) {
-        next(new AppError(HTTP_NOT_FOUND, 'CHANNEL_NOT_FOUND', 'Channel not found'));
-        return;
-      }
-      await getMembershipOrThrow(channel.serverId, req.authUser!.id);
+      await assertCanAccessChannel(parsed.data.channelId, req.authUser!.id);
     }
 
     const objectKey = buildObjectKey(
@@ -163,7 +156,11 @@ attachmentsRouter.get('/:attachmentId/download', async (req, res, next) => {
     }
 
     if (attachment.message) {
-      await getMembershipOrThrow(attachment.message.channel.serverId, req.authUser!.id);
+      if (attachment.message.channel.serverId) {
+        await getMembershipOrThrow(attachment.message.channel.serverId, req.authUser!.id);
+      } else {
+        await assertCanAccessChannel(attachment.message.channelId, req.authUser!.id);
+      }
     }
 
     const downloadUrl = await createPresignedDownloadUrl(attachment.objectKey);

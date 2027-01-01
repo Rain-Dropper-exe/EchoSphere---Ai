@@ -2,7 +2,7 @@
 // Keeps all Prisma and Redis interactions out of Express controllers so the auth rules
 // are easy to read, audit, and unit-test independently of HTTP.
 
-import type { AuthResponse, LoginRequest, RegisterRequest, UserPublic } from '@discord/shared';
+import type { AuthResponse, LoginRequest, RegisterRequest, UserPublic } from '@echosphere/shared';
 // bcryptjs is a pure-JavaScript bcrypt implementation. Chosen over native argon2/bcrypt
 // to avoid node-gyp C++ compilation failures in Docker Alpine and Windows environments.
 import bcrypt from 'bcryptjs';
@@ -181,7 +181,7 @@ export async function refreshSession(rawToken: string | undefined): Promise<Sess
 
   const usedHash = await redis.get(usedKey);
   if (usedHash !== null) {
-    logger.warn({ userId, tokenId }, 'Refresh token reuse detected — revoking all user sessions');
+    logger.warn({ userId, tokenId }, 'Refresh token reuse detected â€” revoking all user sessions');
     await revokeAllUserSessions(userId);
     throw new AppError(
       HTTP_UNAUTHORIZED,

@@ -2,6 +2,36 @@
 
 Last updated: 2027-01-01
 
+## `P1` — `p1.0` — EchoSphere Identity, Design System & App Shell (2027-01-01 — LIVE VERIFIED)
+
+### What Works (with evidence)
+- **Zero-`discord` check** (`client/`, `server/`, `media/`, `packages/`, `infra/`, `scripts/`, root configs, `.env.example`, `README.md`; excl. `AGENTS.md` & `docs/`): **`DISCORD_HITS=0`**
+- **Compose project:** `name: echosphere` — all 7 containers healthy (`echosphere-postgres-1`, `echosphere-redis-1`, `echosphere-minio-1`, `echosphere-media-1`, `echosphere-server-1`, `echosphere-worker-1`, `echosphere-client-1`)
+- **Database:** `prisma migrate deploy` applied all 6 migrations (`0001`–`0006`) to `echosphere_dev`
+- **Live smoke test:** `./scripts/smoke.sh` — **ALL SMOKE TESTS PASSED** (V1–V7 live)
+- **Client HTTP probe:** `http://localhost:5173` — **HTTP 200**
+- **Monorepo checks:** `shared build`, `typecheck` (0 errors, incl. 6 strict-TS Prisma fixes), `lint` (0 errors, 0 warnings), `test` (**7/7 files, 35/35 tests**), `client build` (**2570 modules**) all **PASS**
+- **Voice persistence:** `client/src/stores/voiceStore.ts` owns `VoiceClient` lifecycle (calls survive switching rooms/Spaces)
+- **No dead buttons:** omitted unimplemented emoji picker and message Copy link until P5
+- **Feature parity:** all 15 existing features mapped & verified in `docs/explained/P1.md`
+
+### TRY IT (open http://localhost:5173)
+1. Open **`http://localhost:5173/dev/ui`** and toggle **Ink (dark)** ↔ **Paper (light)** and **Cozy** ↔ **Compact**.
+2. Register/login, create a Space, add a Chat room & Voice room in the new **Dock & Canvas** layout.
+3. Press **`Ctrl+K`** (command palette) to jump between Spaces, Rooms, People, or toggle theme.
+4. Click **Split** in the top bar to open a second room side by side.
+5. Collapse the Room tree, open People/Search/Notifications, and check **Space menu → Settings → Integrations** (Webhooks, admins only).
+6. Join a Voice room and switch to a Chat room — verify the floating **Call bar** keeps you connected.
+7. Resize the browser to **390px / 360px** width to check the mobile bottom tab bar and sheet drawer.
+
+### Pending Pushes
+```powershell
+cd E:\Pro\Discord
+git push origin main --tags
+```
+
+---
+
 ## `v7.1` — `phase1-verified` (2027-01-01 — LIVE RUNTIME VERIFIED)
 
 ### What Passed Live

@@ -2,7 +2,7 @@
 // Controllers translate between Express (req/res) and service functions, and
 // validate outgoing payloads against the shared Zod contract.
 
-import { HealthResponseSchema, ReadyResponseSchema } from '@discord/shared';
+import { HealthResponseSchema, ReadyResponseSchema } from '@echosphere/shared';
 import type { NextFunction, Request, Response } from 'express';
 import { getHealthStatus, getReadinessStatus } from './health.service.js';
 

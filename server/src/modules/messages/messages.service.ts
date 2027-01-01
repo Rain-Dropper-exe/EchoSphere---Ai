@@ -8,7 +8,7 @@ import {
   type ListMessagesResponse,
   type MessagePublic,
   type SendMessageRequest,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { emitDomainEventSafely } from '../../events/eventBus.js';
 import { createId } from '../../lib/id.js';
 import { parseSlashCommand } from '../../lib/mentions.js';
@@ -202,7 +202,7 @@ export async function editMessage(
     throw new AppError(HTTP_NOT_FOUND, 'MESSAGE_NOT_FOUND', 'Message not found');
   }
 
-  await getMembershipOrThrow(existing.channel.serverId, userId);
+  await assertCanAccessChannel(existing.channelId, userId);
 
   if (existing.authorId !== userId) {
     throw new AppError(HTTP_FORBIDDEN, 'FORBIDDEN', 'Only the message author can edit it');
@@ -222,7 +222,7 @@ export async function editMessage(
   emitDomainEventSafely({
     type: 'message.updated',
     occurredAt: new Date().toISOString(),
-    payload: { serverId: existing.channel.serverId, message },
+    payload: { serverId: existing.channel.serverId ?? existing.channelId, message },
   });
   return message;
 }
@@ -237,9 +237,12 @@ export async function deleteMessage(messageId: string, userId: string): Promise<
     throw new AppError(HTTP_NOT_FOUND, 'MESSAGE_NOT_FOUND', 'Message not found');
   }
 
-  const membership = await getMembershipOrThrow(existing.channel.serverId, userId);
-  const canDelete =
-    existing.authorId === userId || hasPermission(membership.role, 'message:delete_any');
+  const access = await assertCanAccessChannel(existing.channelId, userId);
+  let canDelete = existing.authorId === userId;
+  if (!canDelete && access.serverId) {
+    const membership = await getMembershipOrThrow(access.serverId, userId);
+    canDelete = hasPermission(membership.role, 'message:delete_any');
+  }
 
   if (!canDelete) {
     throw new AppError(
@@ -258,7 +261,7 @@ export async function deleteMessage(messageId: string, userId: string): Promise<
     type: 'message.deleted',
     occurredAt: new Date().toISOString(),
     payload: {
-      serverId: existing.channel.serverId,
+      serverId: existing.channel.serverId ?? existing.channelId,
       channelId: existing.channelId,
       messageId,
     },

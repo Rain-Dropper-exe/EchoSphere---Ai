@@ -6,7 +6,7 @@ import {
   type ChannelPublic,
   type CreateChannelRequest,
   type RenameChannelRequest,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { emitDomainEventSafely } from '../../events/eventBus.js';
 import { createId } from '../../lib/id.js';
 import { prisma } from '../../lib/prisma.js';
@@ -18,17 +18,17 @@ const HTTP_NOT_FOUND = 404;
 
 function toChannelPublic(ch: {
   id: string;
-  serverId: string;
+  serverId: string | null;
   name: string;
-  type: 'TEXT' | 'VOICE';
+  type: string;
   position: number;
   createdAt: Date;
 }): ChannelPublic {
   return {
     id: ch.id,
-    serverId: ch.serverId,
+    serverId: ch.serverId ?? '',
     name: ch.name,
-    type: ch.type,
+    type: ch.type as 'TEXT' | 'VOICE',
     position: ch.position,
     createdAt: ch.createdAt.toISOString(),
   };
@@ -81,7 +81,7 @@ export async function renameChannel(
     where: { id: channelId },
     select: { id: true, serverId: true },
   });
-  if (!channel) {
+  if (!channel || !channel.serverId) {
     throw new AppError(HTTP_NOT_FOUND, 'CHANNEL_NOT_FOUND', 'Channel not found');
   }
 
@@ -124,7 +124,7 @@ export async function deleteChannel(channelId: string, userId: string): Promise<
     where: { id: channelId },
     select: { id: true, serverId: true },
   });
-  if (!channel) {
+  if (!channel || !channel.serverId) {
     throw new AppError(HTTP_NOT_FOUND, 'CHANNEL_NOT_FOUND', 'Channel not found');
   }
 

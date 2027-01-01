@@ -81,3 +81,21 @@ and the event stream.
 ## Style
 Clear names over clever code. Small functions. Early returns. No unexplained magic numbers (name them as constants
 with a comment). Error responses use one consistent shape: { error: { code, message } }.
+
+
+## Phase 1B rules (product)
+- Read docs/DESIGN_BRIEF.md, docs/PRODUCT_SPEC.md and the current section of docs/SCOPES_PHASE1B.md before work.
+- Branding: the word "Discord" must not appear anywhere (UI, code, packages, docs, assets). Use brand.ts and terms.ts
+  for names and terminology. Do not copy any third-party logos, sounds, colors or artwork.
+- A feature is either real or not shown. No dead buttons, no lorem ipsum, no placeholder screens.
+- Permissions: after P4, every route, socket handler and UI control uses computePermissions. Never add an ad-hoc
+  role check.
+- Security: sanitize all user content, validate every input with Zod, SSRF-guard every server-side fetch, rate limit
+  every new write endpoint, never trust client-supplied IDs without a membership/permission check.
+- Quality: loading, empty, error and permission-denied states for every screen; keyboard accessible; works at 360px.
+- Ownership: frontend agent owns client/; backend agent owns server/, packages/shared/, prisma; media agent owns
+  media/; devops agent owns infra/ and compose changes (e.g., Mailpit); a separate QA agent owns e2e/ from P8.
+- When an API changes on purpose, update the tests, scripts/smoke.sh and docs in the same version and list the
+  change in docs/explained/P<n>.md.
+- If a browser tool is available, open the running app, walk through the TRY IT list, and save screenshots (desktop
+  and 390px) to docs/screens/P<n>/. Fix visible layout bugs before reporting done.

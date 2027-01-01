@@ -1,6 +1,6 @@
 # pnpm-workspace.yaml
 # Declares which folders are packages inside this monorepo so pnpm links them
-# together (e.g. client and server can import @discord/shared via workspace:*).
+# together (e.g. client and server can import @echosphere/shared via workspace:*).
 
 # Each entry is a relative folder path or glob pattern containing a package.json.
 packages:

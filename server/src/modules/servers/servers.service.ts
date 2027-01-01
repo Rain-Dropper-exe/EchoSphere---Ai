@@ -9,7 +9,7 @@ import type {
   ServerMemberPublic,
   ServerRole,
   ServerSummary,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { emitDomainEventSafely } from '../../events/eventBus.js';
 import { createId } from '../../lib/id.js';
 import { prisma } from '../../lib/prisma.js';
@@ -28,7 +28,7 @@ export async function createServer(
 
   // Wrap server, owner membership, and default #general channel in a transaction
   // so a server is never left half-created without an owner or channel.
-  const server = await prisma.$transaction(async (tx: typeof prisma) => {
+  const server = await prisma.$transaction(async (tx) => {
     const created = await tx.server.create({
       data: {
         id: serverId,
@@ -68,9 +68,9 @@ export async function createServer(
     channels: [
       {
         id: server.defaultChannel.id,
-        serverId: server.defaultChannel.serverId,
+        serverId: server.defaultChannel.serverId ?? server.created.id,
         name: server.defaultChannel.name,
-        type: server.defaultChannel.type,
+        type: server.defaultChannel.type as 'TEXT' | 'VOICE',
         position: server.defaultChannel.position,
         createdAt: server.defaultChannel.createdAt.toISOString(),
       },
@@ -126,18 +126,11 @@ export async function getServerDetail(
     ownerId: server.ownerId,
     role,
     createdAt: server.createdAt.toISOString(),
-    channels: server.channels.map((ch: {
-      id: string;
-      serverId: string;
-      name: string;
-      type: 'TEXT';
-      position: number;
-      createdAt: Date;
-    }) => ({
+    channels: server.channels.map((ch) => ({
       id: ch.id,
-      serverId: ch.serverId,
+      serverId: ch.serverId ?? server.id,
       name: ch.name,
-      type: ch.type,
+      type: ch.type as 'TEXT' | 'VOICE',
       position: ch.position,
       createdAt: ch.createdAt.toISOString(),
     })),

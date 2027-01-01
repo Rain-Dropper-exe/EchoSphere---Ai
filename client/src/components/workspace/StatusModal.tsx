@@ -6,7 +6,7 @@ import {
   UpdateStatusRequestSchema,
   type ActivityType,
   type UserStatusResponse,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { updateMyStatusApi } from '../../lib/v7Api';
 
 interface StatusModalProps {

@@ -2,7 +2,7 @@
 // and the standalone worker process (`server/src/worker.ts`).
 // Both queues keep failed jobs (`removeOnFail: false`) so admins can inspect dead letters.
 
-import type { DomainEvent } from '@discord/shared';
+import type { DomainEvent } from '@echosphere/shared';
 import { Queue } from 'bullmq';
 import { env } from '../lib/env.js';
 

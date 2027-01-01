@@ -2,7 +2,7 @@
 // Supports both human users (`Authorization: Bearer <jwt>`) and bot accounts
 // (`Authorization: Bot <token>`), attaching the decoded identity to `req.authUser`.
 
-import type { BotScope } from '@discord/shared';
+import type { BotScope } from '@echosphere/shared';
 import type { NextFunction, Request, Response } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { hashTokenSecret, verifyAccessToken } from '../lib/tokens.js';

@@ -1,6 +1,9 @@
-// Barrel entry point for the @discord/shared workspace package.
-// Consumers import schemas and types from "@discord/shared" instead of reaching
-// into internal file paths, keeping the public API contract clean and easy to refactor.
+// Barrel entry point for the @echosphere/shared workspace package.
+// Consumers import schemas, branding, terms, and types from "@echosphere/shared"
+// instead of reaching into internal file paths, keeping the public API contract clean.
+
+export { APP_NAME, APP_SLUG, APP_TAGLINE } from './brand.js';
+export { TERMS, type TermKey } from './terms.js';
 
 // In TypeScript with ESM ("type": "module" / NodeNext), relative imports MUST use
 // the ".js" extension because Node resolves the compiled .js files at runtime.

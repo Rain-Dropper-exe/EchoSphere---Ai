@@ -12,7 +12,7 @@ import {
   type ServerSummary,
   type UserPublic,
   type UserStatusResponse,
-} from '@discord/shared';
+} from '@echosphere/shared';
 
 interface ChannelSidebarProps {
   server: ServerSummary | null;
@@ -112,7 +112,7 @@ export default function ChannelSidebar({
     <aside className="flex w-60 shrink-0 flex-col bg-[#2b2d31]">
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-[#1e1f22] px-4">
         <h2 className="truncate text-sm font-semibold text-[#f2f3f5]">
-          {server ? server.name : 'Discord Clone'}
+          {server ? server.name : 'EchoSphere'}
         </h2>
         {server && (
           <span className="rounded bg-[#1e1f22] px-1.5 py-0.5 text-[10px] font-medium uppercase text-[#949ba4]">

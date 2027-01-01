@@ -2,7 +2,7 @@
 // Modal for OWNER/ADMIN users to create, copy, list, and revoke server invite links.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { InvitePublic } from '@discord/shared';
+import type { InvitePublic } from '@echosphere/shared';
 import { createInviteApi, listInvitesApi, revokeInviteApi } from '../../lib/workspaceApi';
 
 interface InviteModalProps {

@@ -13,7 +13,7 @@ import {
   type MediaKind,
   type MediaSource,
   type VoiceParticipantState,
-} from '@discord/shared';
+} from '@echosphere/shared';
 
 export interface ExistingProducerInfo {
   producerId: string;

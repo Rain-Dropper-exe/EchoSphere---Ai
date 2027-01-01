@@ -5,7 +5,7 @@ import {
   SearchQuerySchema,
   type GifSearchResponse,
   type SearchResponse,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { Router } from 'express';
 import { env } from '../../lib/env.js';
 import { prisma } from '../../lib/prisma.js';

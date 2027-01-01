@@ -5,7 +5,7 @@
 // 2. Executes both BullMQ workers with exponential backoff retries.
 // 3. Records every webhook HTTP attempt in `WebhookDelivery`.
 
-import type { DomainEvent } from '@discord/shared';
+import type { DomainEvent } from '@echosphere/shared';
 import { Worker, type Job } from 'bullmq';
 import { emitDomainEventSafely, startEventConsumer, stopEventConsumer } from './events/eventBus.js';
 import { createId } from './lib/id.js';

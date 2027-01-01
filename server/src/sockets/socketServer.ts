@@ -11,7 +11,7 @@ import {
   type PresenceListResponse,
   type PresenceUpdatePayload,
   type TypingUpdatePayload,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { Server as SocketIOServer, type Socket } from 'socket.io';
 import { startEventConsumer, stopEventConsumer } from '../events/eventBus.js';
@@ -210,21 +210,32 @@ export function attachSocketServer(httpServer: HttpServer): SocketRuntime {
         return;
       }
 
-      const member = await prisma.serverMember.findUnique({
-        where: {
-          serverId_userId: { serverId: channel.serverId, userId: authUser.id },
-        },
-        select: { role: true },
-      });
-      if (!member) {
-        ack?.({ ok: false });
-        return;
-      }
+      if (channel.serverId) {
+        const member = await prisma.serverMember.findUnique({
+          where: {
+            serverId_userId: { serverId: channel.serverId, userId: authUser.id },
+          },
+          select: { role: true },
+        });
+        if (!member) {
+          ack?.({ ok: false });
+          return;
+        }
 
-      // Ensure socket is also in the server room in case the user just joined via invite.
-      if (!data.serverIds.includes(channel.serverId)) {
-        data.serverIds.push(channel.serverId);
-        await socket.join(roomNames.server(channel.serverId));
+        // Ensure socket is also in the server room in case the user just joined via invite.
+        if (!data.serverIds.includes(channel.serverId)) {
+          data.serverIds.push(channel.serverId);
+          await socket.join(roomNames.server(channel.serverId));
+        }
+      } else {
+        const dmMember = await prisma.channelMember.findUnique({
+          where: { channelId_userId: { channelId: channel.id, userId: authUser.id } },
+          select: { userId: true },
+        });
+        if (!dmMember) {
+          ack?.({ ok: false });
+          return;
+        }
       }
 
       await socket.join(roomNames.channel(channel.id));
@@ -247,11 +258,19 @@ export function attachSocketServer(httpServer: HttpServer): SocketRuntime {
       });
       if (!channel) return;
 
-      const member = await prisma.serverMember.findUnique({
-        where: { serverId_userId: { serverId: channel.serverId, userId: authUser.id } },
-        select: { role: true },
-      });
-      if (!member) return;
+      if (channel.serverId) {
+        const member = await prisma.serverMember.findUnique({
+          where: { serverId_userId: { serverId: channel.serverId, userId: authUser.id } },
+          select: { role: true },
+        });
+        if (!member) return;
+      } else {
+        const dmMember = await prisma.channelMember.findUnique({
+          where: { channelId_userId: { channelId: channel.id, userId: authUser.id } },
+          select: { userId: true },
+        });
+        if (!dmMember) return;
+      }
 
       const expiresAt = await markUserTyping(channel.id, authUser.id);
       const payload: TypingUpdatePayload = {

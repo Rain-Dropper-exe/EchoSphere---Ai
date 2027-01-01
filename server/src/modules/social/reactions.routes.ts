@@ -5,7 +5,7 @@ import {
   MarkReadRequestSchema,
   ToggleReactionRequestSchema,
   type ListReadStatesResponse,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { Router } from 'express';
 import { emitDomainEventSafely } from '../../events/eventBus.js';
 import { createId } from '../../lib/id.js';

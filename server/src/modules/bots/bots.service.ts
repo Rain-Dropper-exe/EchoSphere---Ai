@@ -3,7 +3,7 @@
 // The raw token is generated once and returned in the creation response; only its SHA-256 hash is persisted.
 
 import crypto from 'node:crypto';
-import type { BotPublic, BotScope, CreateBotRequest } from '@discord/shared';
+import type { BotPublic, BotScope, CreateBotRequest } from '@echosphere/shared';
 import { createId } from '../../lib/id.js';
 import { prisma } from '../../lib/prisma.js';
 import { hashTokenSecret } from '../../lib/tokens.js';
@@ -22,7 +22,7 @@ export async function createBot(
   const tokenHash = hashTokenSecret(rawToken);
   const botEmail = `bot_${userId.toLowerCase()}@bots.local`;
 
-  const created = await prisma.$transaction(async (tx: typeof prisma) => {
+  const created = await prisma.$transaction(async (tx) => {
     const user = await tx.user.create({
       data: {
         id: userId,

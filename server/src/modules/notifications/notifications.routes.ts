@@ -1,7 +1,7 @@
 // Express router for user notifications (/api/v1/notifications).
 // Mention notifications are created asynchronously by the BullMQ worker.
 
-import type { ListNotificationsResponse, NotificationType } from '@discord/shared';
+import type { ListNotificationsResponse, NotificationType } from '@echosphere/shared';
 import { Router } from 'express';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';

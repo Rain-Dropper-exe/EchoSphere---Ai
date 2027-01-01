@@ -2,7 +2,7 @@
 // Friends, pending requests, and block-list manager with quick "Message" (start DM) actions.
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import type { DmChannelPublic, FriendshipItem } from '@discord/shared';
+import type { DmChannelPublic, FriendshipItem } from '@echosphere/shared';
 import {
   acceptFriendRequestApi,
   blockUserApi,

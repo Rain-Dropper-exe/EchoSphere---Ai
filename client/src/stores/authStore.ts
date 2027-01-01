@@ -7,7 +7,7 @@
 // We chose it over React Context because components subscribe to individual slices (fewer re-renders),
 // and non-React modules like src/lib/api.ts can read/update state via useAuthStore.getState().
 import { create } from 'zustand';
-import type { UserPublic } from '@discord/shared';
+import type { UserPublic } from '@echosphere/shared';
 
 export type AuthStatus = 'initializing' | 'authenticated' | 'unauthenticated';
 

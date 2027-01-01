@@ -1,5 +1,5 @@
 // Socket.IO voice signaling handlers bridging clients to the standalone mediasoup `media/` service.
-// Zero audio/video bytes flow through this server — only small JSON signaling RPCs.
+// Zero audio/video bytes flow through this server â€” only small JSON signaling RPCs.
 
 import {
   VOICE_EVENTS,
@@ -11,7 +11,7 @@ import {
   VoiceResumePayloadSchema,
   VoiceStateUpdatePayloadSchema,
   type VoiceParticipantState,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import type { Server as SocketIOServer, Socket } from 'socket.io';
 import { env } from '../lib/env.js';
 import { logger } from '../lib/logger.js';

@@ -7,7 +7,7 @@ import {
   ListMessagesQuerySchema,
   SendMessageRequestSchema,
   type MessageResponse,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { Router } from 'express';
 import { AppError } from '../../middleware/errorHandler.js';
 import { requireAuth, requireBotScope } from '../../middleware/requireAuth.js';

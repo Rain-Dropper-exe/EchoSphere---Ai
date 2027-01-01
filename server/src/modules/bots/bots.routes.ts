@@ -5,7 +5,7 @@ import {
   CreateBotRequestSchema,
   type CreateBotResponse,
   type ListBotsResponse,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { Router } from 'express';
 import { AppError } from '../../middleware/errorHandler.js';
 import { requireAuth } from '../../middleware/requireAuth.js';

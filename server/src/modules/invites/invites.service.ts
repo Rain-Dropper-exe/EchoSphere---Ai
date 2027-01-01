@@ -7,7 +7,7 @@ import type {
   InvitePublic,
   ServerRole,
   ServerSummary,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { emitDomainEventSafely } from '../../events/eventBus.js';
 import { createId } from '../../lib/id.js';
 import { prisma } from '../../lib/prisma.js';

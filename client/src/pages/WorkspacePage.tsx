@@ -1,14 +1,19 @@
 // client/src/pages/WorkspacePage.tsx
-// Main authenticated V3 shell combining ServerRail, ChannelSidebar, MessagePane, and MemberList.
-// Synchronizes selected server and channel with URL params (/channels/:serverId/:channelId).
+// EchoSphere "Dock & Canvas" authenticated shell.
+// Coordinates Dock, collapsible RoomTree, TopBar, split view (desktop, max 2 rooms),
+// slide-over People Sheet, floating CallBar (persistent voice across navigation),
+// Ctrl/Cmd+K AppCommandPalette, Home (Friends/DMs), Space settings, and mobile bottom tabs.
 
+import { Compass, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
+  APP_NAME,
   SOCKET_EVENTS,
-  VOICE_EVENTS,
+  TERMS,
   type ChannelPublic,
   type ChannelType,
+  type DmChannelPublic,
   type DomainEvent,
   type NotificationPublic,
   type PresenceListResponse,
@@ -16,27 +21,30 @@ import {
   type ServerMemberPublic,
   type ServerSummary,
   type UserStatusResponse,
-  type VoiceParticipantState,
-} from '@discord/shared';
+} from '@echosphere/shared';
+import AppCommandPalette from '../components/shell/AppCommandPalette';
+import CallBar from '../components/shell/CallBar';
+import Dock from '../components/shell/Dock';
+import MobileTabBar from '../components/shell/MobileTabBar';
+import RoomTree from '../components/shell/RoomTree';
+import TopBar from '../components/shell/TopBar';
+import CreateServerModal from '../components/workspace/CreateServerModal';
+import HomeCanvas from '../components/workspace/HomeCanvas';
+import InviteModal from '../components/workspace/InviteModal';
+import MemberList from '../components/workspace/MemberList';
+import MessagePane from '../components/workspace/MessagePane';
+import NotificationsModal from '../components/workspace/NotificationsModal';
+import SearchModal from '../components/workspace/SearchModal';
+import SpaceSettingsModal from '../components/workspace/SpaceSettingsModal';
+import StatusModal from '../components/workspace/StatusModal';
+import VoiceChannelPane from '../components/workspace/VoiceChannelPane';
+import { getMeApi, logoutApi } from '../lib/api';
 import {
   listNotificationsApi,
   markAllNotificationsReadApi,
   markNotificationReadApi,
 } from '../lib/v5Api';
-import FriendsModal from '../components/workspace/FriendsModal';
-import NotificationsModal from '../components/workspace/NotificationsModal';
-import SearchModal from '../components/workspace/SearchModal';
-import StatusModal from '../components/workspace/StatusModal';
-import VoiceChannelPane from '../components/workspace/VoiceChannelPane';
-import WebhooksModal from '../components/workspace/WebhooksModal';
-import { useSocket } from '../providers/socketContext';
-import ChannelSidebar from '../components/workspace/ChannelSidebar';
-import CreateServerModal from '../components/workspace/CreateServerModal';
-import InviteModal from '../components/workspace/InviteModal';
-import MemberList from '../components/workspace/MemberList';
-import MessagePane from '../components/workspace/MessagePane';
-import ServerRail from '../components/workspace/ServerRail';
-import { getMeApi, logoutApi } from '../lib/api';
+import { listDmsApi } from '../lib/v6Api';
 import {
   changeMemberRoleApi,
   createChannelApi,
@@ -50,73 +58,103 @@ import {
   listServersApi,
   renameChannelApi,
 } from '../lib/workspaceApi';
+import { useSocket } from '../providers/socketContext';
 import { useAuthStore } from '../stores/authStore';
+import { useVoiceStore } from '../stores/voiceStore';
+import { Button, EmptyState, IconButton, Sheet, SheetContent, SheetTitle, toast } from '../ui';
 
 export default function WorkspacePage() {
-  const { serverId: routeServerId, channelId: routeChannelId } = useParams();
+  const { spaceId: routeSpaceId, roomId: routeRoomId, tab: routeSettingsTab } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
 
-  const user = useAuthStore((state) => state.user);
-  const setUser = useAuthStore((state) => state.setUser);
+  const user = useAuthStore((s) => s.user);
+  const setUser = useAuthStore((s) => s.setUser);
   const { socket, isConnected } = useSocket();
 
-  const [servers, setServers] = useState<ServerSummary[]>([]);
-  const [channels, setChannels] = useState<ChannelPublic[]>([]);
-  const [members, setMembers] = useState<ServerMemberPublic[]>([]);
-  const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
-  const [isLoadingServers, setIsLoadingServers] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const bindVoiceSocket = useVoiceStore((s) => s.bindSocket);
+  const leaveVoice = useVoiceStore((s) => s.leave);
+  const participantsByChannel = useVoiceStore((s) => s.participantsByChannel);
 
-  const [showCreateServer, setShowCreateServer] = useState(false);
+  const isHomeRoute = location.pathname.startsWith('/home');
+  const isDmRoute = location.pathname.startsWith('/home/dm/');
+  const isSettingsRoute = location.pathname.includes('/settings');
+
+  const [spaces, setSpaces] = useState<ServerSummary[]>([]);
+  const [rooms, setRooms] = useState<ChannelPublic[]>([]);
+  const [members, setMembers] = useState<ServerMemberPublic[]>([]);
+  const [dms, setDms] = useState<DmChannelPublic[]>([]);
+  const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
+  const [isLoadingSpaces, setIsLoadingSpaces] = useState(true);
+
+  const [isTreeOpen, setIsTreeOpen] = useState(true);
+  const [isPeopleOpen, setIsPeopleOpen] = useState(false);
+  const [splitRoomId, setSplitRoomId] = useState<string | null>(null);
+  const [mobileSpacesOpen, setMobileSpacesOpen] = useState(false);
+
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [showCreateSpace, setShowCreateSpace] = useState(false);
   const [showInvites, setShowInvites] = useState(false);
-  const [showWebhooks, setShowWebhooks] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
-  const [showFriends, setShowFriends] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [showStatus, setShowStatus] = useState(false);
   const [myStatus, setMyStatus] = useState<UserStatusResponse | null>(null);
-  const [voiceParticipantCounts, setVoiceParticipantCounts] = useState<Map<string, number>>(
-    new Map(),
-  );
+
   const [notifications, setNotifications] = useState<NotificationPublic[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [notificationsError, setNotificationsError] = useState<string | null>(null);
 
-  const activeServer = servers.find((s) => s.id === routeServerId) ?? null;
-  const activeChannel = channels.find((c) => c.id === routeChannelId) ?? null;
+  const activeSpace = spaces.find((s) => s.id === routeSpaceId) ?? null;
+  const activeRoom = rooms.find((r) => r.id === routeRoomId) ?? null;
+  const activeDm = isDmRoute ? (dms.find((d) => d.id === routeRoomId) ?? null) : null;
+  const splitRoom = splitRoomId ? (rooms.find((r) => r.id === splitRoomId) ?? null) : null;
 
-  const loadServers = useCallback(async () => {
-    setIsLoadingServers(true);
+  // Bind Socket.IO instance to the persistent voice store.
+  useEffect(() => {
+    return bindVoiceSocket(socket, user?.id ?? null);
+  }, [bindVoiceSocket, socket, user?.id]);
+
+  // Global Ctrl/Cmd+K shortcut for Command Palette.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const loadSpaces = useCallback(async () => {
+    setIsLoadingSpaces(true);
     try {
-      const list = await listServersApi();
-      setServers(list);
-      setError(null);
-      const firstServer = list[0];
-      if (!routeServerId && firstServer) {
-        navigate(`/channels/${firstServer.id}`, { replace: true });
+      const [spaceList, dmList] = await Promise.all([listServersApi(), listDmsApi()]);
+      setSpaces(spaceList);
+      setDms(dmList);
+      const firstSpace = spaceList[0];
+      if (!isHomeRoute && !routeSpaceId && firstSpace) {
+        navigate(`/s/${firstSpace.id}`, { replace: true });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load servers.');
+      toast.error(err instanceof Error ? err.message : `Failed to load ${TERMS.servers.toLowerCase()}.`);
     } finally {
-      setIsLoadingServers(false);
+      setIsLoadingSpaces(false);
     }
-  }, [navigate, routeServerId]);
+  }, [isHomeRoute, navigate, routeSpaceId]);
 
   useEffect(() => {
-    void loadServers();
-  }, [loadServers]);
+    void loadSpaces();
+  }, [loadSpaces]);
 
-  // Keep user profile fresh from /api/v1/users/me on mount.
   useEffect(() => {
     let active = true;
     void (async () => {
       try {
         const result = await getMeApi();
-        if (active) {
-          setUser(result.user);
-        }
+        if (active) setUser(result.user);
       } catch {
-        // Session error is handled globally via apiFetch.
+        // Handled globally by apiFetch refresh/redirect.
       }
     })();
     return () => {
@@ -124,50 +162,48 @@ export default function WorkspacePage() {
     };
   }, [setUser]);
 
-  const loadServerContext = useCallback(
-    async (serverId: string) => {
+  const loadSpaceContext = useCallback(
+    async (spaceId: string) => {
       try {
-        const [channelList, memberList] = await Promise.all([
-          listChannelsApi(serverId),
-          listMembersApi(serverId),
+        const [roomList, memberList] = await Promise.all([
+          listChannelsApi(spaceId),
+          listMembersApi(spaceId),
         ]);
-        setChannels(channelList);
+        setRooms(roomList);
         setMembers(memberList);
-        setError(null);
 
-        const firstChannel = channelList[0];
-        if (!routeChannelId && firstChannel) {
-          navigate(`/channels/${serverId}/${firstChannel.id}`, { replace: true });
+        const firstRoom = roomList[0];
+        if (!routeRoomId && !isSettingsRoute && firstRoom) {
+          navigate(`/s/${spaceId}/r/${firstRoom.id}`, { replace: true });
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load server details.');
+        toast.error(err instanceof Error ? err.message : 'Failed to load space details.');
       }
     },
-    [navigate, routeChannelId],
+    [isSettingsRoute, navigate, routeRoomId],
   );
 
   useEffect(() => {
-    if (!routeServerId) {
-      setChannels([]);
+    if (!routeSpaceId) {
+      setRooms([]);
       setMembers([]);
       setOnlineUserIds(new Set());
+      setSplitRoomId(null);
       return;
     }
-    void loadServerContext(routeServerId);
-  }, [routeServerId, loadServerContext]);
+    void loadSpaceContext(routeSpaceId);
+  }, [routeSpaceId, loadSpaceContext]);
 
-  // Real-time presence + channel/member updates for the active server.
+  // Real-time presence + room/member updates for the active Space.
   useEffect(() => {
-    if (!socket || !routeServerId) {
-      return;
-    }
+    if (!socket || !routeSpaceId) return;
 
     if (isConnected) {
       socket.emit(
         SOCKET_EVENTS.PRESENCE_LIST,
-        { serverId: routeServerId },
+        { serverId: routeSpaceId },
         (response: PresenceListResponse) => {
-          if (response?.serverId === routeServerId) {
+          if (response?.serverId === routeSpaceId) {
             setOnlineUserIds(new Set(response.onlineUserIds));
           }
         },
@@ -175,66 +211,50 @@ export default function WorkspacePage() {
     }
 
     const onPresenceUpdate = (payload: PresenceUpdatePayload) => {
-      if (payload.serverId !== routeServerId) {
-        return;
-      }
+      if (payload.serverId !== routeSpaceId) return;
       setOnlineUserIds((prev) => {
         const next = new Set(prev);
-        if (payload.status === 'online') {
-          next.add(payload.userId);
-        } else {
-          next.delete(payload.userId);
-        }
+        if (payload.status === 'online') next.add(payload.userId);
+        else next.delete(payload.userId);
         return next;
       });
     };
 
     const onChannelCreated = (event: Extract<DomainEvent, { type: 'channel.created' }>) => {
-      if (event.payload.channel.serverId !== routeServerId) {
-        return;
-      }
-      setChannels((prev) => {
-        if (prev.some((c) => c.id === event.payload.channel.id)) {
-          return prev;
-        }
-        return [...prev, event.payload.channel].sort((a, b) => a.position - b.position);
-      });
+      if (event.payload.channel.serverId !== routeSpaceId) return;
+      setRooms((prev) =>
+        prev.some((r) => r.id === event.payload.channel.id)
+          ? prev
+          : [...prev, event.payload.channel].sort((a, b) => a.position - b.position),
+      );
     };
 
     const onChannelUpdated = (event: Extract<DomainEvent, { type: 'channel.updated' }>) => {
-      if (event.payload.channel.serverId !== routeServerId) {
-        return;
-      }
-      setChannels((prev) =>
+      if (event.payload.channel.serverId !== routeSpaceId) return;
+      setRooms((prev) =>
         prev
-          .map((c) => (c.id === event.payload.channel.id ? event.payload.channel : c))
+          .map((r) => (r.id === event.payload.channel.id ? event.payload.channel : r))
           .sort((a, b) => a.position - b.position),
       );
     };
 
     const onChannelDeleted = (event: Extract<DomainEvent, { type: 'channel.deleted' }>) => {
-      if (event.payload.serverId !== routeServerId) {
-        return;
-      }
-      setChannels((prev) => prev.filter((c) => c.id !== event.payload.channelId));
+      if (event.payload.serverId !== routeSpaceId) return;
+      setRooms((prev) => prev.filter((r) => r.id !== event.payload.channelId));
+      setSplitRoomId((curr) => (curr === event.payload.channelId ? null : curr));
     };
 
     const onMemberJoined = (event: Extract<DomainEvent, { type: 'member.joined' }>) => {
-      if (event.payload.serverId !== routeServerId) {
-        return;
-      }
-      setMembers((prev) => {
-        if (prev.some((m) => m.userId === event.payload.member.userId)) {
-          return prev;
-        }
-        return [...prev, event.payload.member];
-      });
+      if (event.payload.serverId !== routeSpaceId) return;
+      setMembers((prev) =>
+        prev.some((m) => m.userId === event.payload.member.userId)
+          ? prev
+          : [...prev, event.payload.member],
+      );
     };
 
     const onMemberLeft = (event: Extract<DomainEvent, { type: 'member.left' }>) => {
-      if (event.payload.serverId !== routeServerId) {
-        return;
-      }
+      if (event.payload.serverId !== routeSpaceId) return;
       setMembers((prev) => prev.filter((m) => m.userId !== event.payload.userId));
       setOnlineUserIds((prev) => {
         const next = new Set(prev);
@@ -258,89 +278,8 @@ export default function WorkspacePage() {
       socket.off(SOCKET_EVENTS.MEMBER_JOINED, onMemberJoined);
       socket.off(SOCKET_EVENTS.MEMBER_LEFT, onMemberLeft);
     };
-  }, [socket, isConnected, routeServerId]);
+  }, [socket, isConnected, routeSpaceId]);
 
-  const handleCreateServer = async (name: string) => {
-    const created = await createServerApi({ name });
-    const summary: ServerSummary = {
-      id: created.id,
-      name: created.name,
-      iconUrl: created.iconUrl,
-      ownerId: created.ownerId,
-      role: created.role,
-      createdAt: created.createdAt,
-    };
-    setServers((prev) => [...prev, summary]);
-    const firstChannelId = created.channels[0]?.id;
-    navigate(firstChannelId ? `/channels/${created.id}/${firstChannelId}` : `/channels/${created.id}`);
-  };
-
-  const handleDeleteServer = async () => {
-    if (!activeServer) {
-      return;
-    }
-    await deleteServerApi(activeServer.id);
-    const remaining = servers.filter((s) => s.id !== activeServer.id);
-    setServers(remaining);
-    navigate(remaining[0] ? `/channels/${remaining[0].id}` : '/', { replace: true });
-  };
-
-  const handleLeaveServer = async () => {
-    if (!activeServer) {
-      return;
-    }
-    await leaveServerApi(activeServer.id);
-    const remaining = servers.filter((s) => s.id !== activeServer.id);
-    setServers(remaining);
-    navigate(remaining[0] ? `/channels/${remaining[0].id}` : '/', { replace: true });
-  };
-
-  const handleCreateChannel = async (name: string, type: ChannelType) => {
-    if (!activeServer) {
-      return;
-    }
-    const created = await createChannelApi(activeServer.id, { name, type });
-    setChannels((prev) => [...prev, created]);
-    navigate(`/channels/${activeServer.id}/${created.id}`);
-  };
-
-  const handleRenameChannel = async (channelId: string, name: string) => {
-    const updated = await renameChannelApi(channelId, { name });
-    setChannels((prev) => prev.map((c) => (c.id === channelId ? updated : c)));
-  };
-
-  const handleDeleteChannel = async (channelId: string) => {
-    if (!activeServer) {
-      return;
-    }
-    await deleteChannelApi(channelId);
-    const remaining = channels.filter((c) => c.id !== channelId);
-    setChannels(remaining);
-    if (activeChannel?.id === channelId) {
-      navigate(
-        remaining[0] ? `/channels/${activeServer.id}/${remaining[0].id}` : `/channels/${activeServer.id}`,
-        { replace: true },
-      );
-    }
-  };
-
-  const handleKickMember = async (userId: string) => {
-    if (!activeServer) {
-      return;
-    }
-    await kickMemberApi(activeServer.id, userId);
-    setMembers((prev) => prev.filter((m) => m.userId !== userId));
-  };
-
-  const handleChangeMemberRole = async (userId: string, role: 'ADMIN' | 'MEMBER') => {
-    if (!activeServer) {
-      return;
-    }
-    await changeMemberRoleApi(activeServer.id, userId, role);
-    setMembers((prev) => prev.map((m) => (m.userId === userId ? { ...m, role } : m)));
-  };
-
-  // Fetch initial notifications and subscribe to live notification.created events.
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -353,7 +292,9 @@ export default function WorkspacePage() {
         }
       } catch (err) {
         if (active) {
-          setNotificationsError(err instanceof Error ? err.message : 'Failed to load notifications.');
+          setNotificationsError(
+            err instanceof Error ? err.message : 'Failed to load notifications.',
+          );
         }
       }
     })();
@@ -363,9 +304,7 @@ export default function WorkspacePage() {
   }, []);
 
   useEffect(() => {
-    if (!socket) {
-      return;
-    }
+    if (!socket) return;
     const onNotificationCreated = (
       event: Extract<DomainEvent, { type: 'notification.created' }>,
     ) => {
@@ -384,165 +323,397 @@ export default function WorkspacePage() {
       setNotifications((prev) =>
         prev.some((n) => n.id === incoming.id) ? prev : [incoming, ...prev],
       );
-      setUnreadNotifications((count) => count + 1);
-    };
-    const onVoiceParticipants = (payload: {
-      channelId: string;
-      participants: VoiceParticipantState[];
-    }) => {
-      setVoiceParticipantCounts((prev) => {
-        const next = new Map(prev);
-        next.set(payload.channelId, payload.participants.length);
-        return next;
-      });
+      setUnreadNotifications((c) => c + 1);
     };
 
     socket.on(SOCKET_EVENTS.NOTIFICATION_CREATED, onNotificationCreated);
-    socket.on(VOICE_EVENTS.PARTICIPANTS, onVoiceParticipants);
     return () => {
       socket.off(SOCKET_EVENTS.NOTIFICATION_CREATED, onNotificationCreated);
-      socket.off(VOICE_EVENTS.PARTICIPANTS, onVoiceParticipants);
     };
   }, [socket]);
 
-  const handleMarkNotificationRead = async (notificationId: string) => {
-    await markNotificationReadApi(notificationId);
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === notificationId ? { ...n, readAt: new Date().toISOString() } : n)),
-    );
-    setUnreadNotifications((count) => Math.max(0, count - 1));
+  const handleCreateSpace = async (name: string) => {
+    const created = await createServerApi({ name });
+    const summary: ServerSummary = {
+      id: created.id,
+      name: created.name,
+      iconUrl: created.iconUrl,
+      ownerId: created.ownerId,
+      role: created.role,
+      createdAt: created.createdAt,
+    };
+    setSpaces((prev) => [...prev, summary]);
+    const firstRoomId = created.channels[0]?.id;
+    navigate(firstRoomId ? `/s/${created.id}/r/${firstRoomId}` : `/s/${created.id}`);
   };
 
-  const handleMarkAllNotificationsRead = async () => {
-    await markAllNotificationsReadApi();
-    const now = new Date().toISOString();
-    setNotifications((prev) => prev.map((n) => (n.readAt ? n : { ...n, readAt: now })));
-    setUnreadNotifications(0);
+  const handleDeleteSpace = async () => {
+    if (!activeSpace) return;
+    await deleteServerApi(activeSpace.id);
+    const remaining = spaces.filter((s) => s.id !== activeSpace.id);
+    setSpaces(remaining);
+    navigate(remaining[0] ? `/s/${remaining[0].id}` : '/home', { replace: true });
+  };
+
+  const handleLeaveSpace = async () => {
+    if (!activeSpace) return;
+    await leaveServerApi(activeSpace.id);
+    const remaining = spaces.filter((s) => s.id !== activeSpace.id);
+    setSpaces(remaining);
+    navigate(remaining[0] ? `/s/${remaining[0].id}` : '/home', { replace: true });
+  };
+
+  const handleCreateRoom = async (name: string, type: ChannelType) => {
+    if (!activeSpace) return;
+    const created = await createChannelApi(activeSpace.id, { name, type });
+    setRooms((prev) => [...prev, created]);
+    navigate(`/s/${activeSpace.id}/r/${created.id}`);
+  };
+
+  const handleRenameRoom = async (roomId: string, name: string) => {
+    const updated = await renameChannelApi(roomId, { name });
+    setRooms((prev) => prev.map((r) => (r.id === roomId ? updated : r)));
+  };
+
+  const handleDeleteRoom = async (roomId: string) => {
+    if (!activeSpace) return;
+    await deleteChannelApi(roomId);
+    const remaining = rooms.filter((r) => r.id !== roomId);
+    setRooms(remaining);
+    if (splitRoomId === roomId) setSplitRoomId(null);
+    if (activeRoom?.id === roomId) {
+      navigate(
+        remaining[0] ? `/s/${activeSpace.id}/r/${remaining[0].id}` : `/s/${activeSpace.id}`,
+        { replace: true },
+      );
+    }
+  };
+
+  const handleKickMember = async (userId: string) => {
+    if (!activeSpace) return;
+    await kickMemberApi(activeSpace.id, userId);
+    setMembers((prev) => prev.filter((m) => m.userId !== userId));
+  };
+
+  const handleChangeMemberRole = async (userId: string, role: 'ADMIN' | 'MEMBER') => {
+    if (!activeSpace) return;
+    await changeMemberRoleApi(activeSpace.id, userId, role);
+    setMembers((prev) => prev.map((m) => (m.userId === userId ? { ...m, role } : m)));
+  };
+
+  const handleToggleSplit = () => {
+    if (splitRoomId) {
+      setSplitRoomId(null);
+      return;
+    }
+    const candidate = rooms.find((r) => r.id !== activeRoom?.id) ?? activeRoom;
+    if (candidate) {
+      setSplitRoomId(candidate.id);
+    }
+  };
+
+  const handleOpenDm = (dm: DmChannelPublic) => {
+    setDms((prev) => (prev.some((d) => d.id === dm.id) ? prev : [dm, ...prev]));
+    navigate(`/home/dm/${dm.id}`);
   };
 
   const handleLogout = async () => {
+    // Explicitly tear down any active voice call on logout.
+    leaveVoice();
     await logoutApi();
     navigate('/login', { replace: true });
   };
 
+  const dmAsChannel: ChannelPublic | null = activeDm
+    ? {
+        id: activeDm.id,
+        serverId: '',
+        name: activeDm.name,
+        type: 'TEXT',
+        position: 0,
+        createdAt: activeDm.createdAt,
+      }
+    : null;
+
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#313338] text-[#f2f3f5]">
-      <ServerRail
-        servers={servers}
-        activeServerId={activeServer?.id ?? null}
-        onSelectServer={(id) => navigate(`/channels/${id}`)}
-        onOpenCreateServer={() => setShowCreateServer(true)}
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-bg text-text md:flex-row">
+      {/* Desktop Dock */}
+      <Dock
+        spaces={spaces}
+        activeSpaceId={activeSpace?.id ?? null}
+        isHomeActive={isHomeRoute}
+        onSelectHome={() => navigate('/home')}
+        onSelectSpace={(id) => navigate(`/s/${id}`)}
+        onOpenCreateSpace={() => setShowCreateSpace(true)}
       />
 
-      <ChannelSidebar
-        server={activeServer}
-        channels={channels}
-        activeChannelId={activeChannel?.id ?? null}
-        voiceParticipantCounts={voiceParticipantCounts}
-        user={user}
-        myStatus={myStatus}
-        onSelectChannel={(channelId) => {
-          if (activeServer) {
-            navigate(`/channels/${activeServer.id}/${channelId}`);
-          }
-        }}
-        onCreateChannel={handleCreateChannel}
-        onRenameChannel={handleRenameChannel}
-        onDeleteChannel={handleDeleteChannel}
-        onOpenInvites={() => setShowInvites(true)}
-        onOpenWebhooks={() => setShowWebhooks(true)}
-        onOpenNotifications={() => setShowNotifications(true)}
-        onOpenFriends={() => setShowFriends(true)}
-        onOpenSearch={() => setShowSearch(true)}
-        onOpenStatus={() => setShowStatus(true)}
-        unreadNotifications={unreadNotifications}
-        onDeleteServer={handleDeleteServer}
-        onLeaveServer={handleLeaveServer}
-        onLogout={handleLogout}
-      />
+      {/* Desktop collapsible Room Tree */}
+      {isTreeOpen && (
+        <div className="hidden md:flex h-full shrink-0">
+          <RoomTree
+            space={isHomeRoute ? null : activeSpace}
+            rooms={rooms}
+            activeRoomId={activeRoom?.id ?? null}
+            participantsByChannel={participantsByChannel}
+            user={user}
+            myStatus={myStatus}
+            onSelectRoom={(roomId) => {
+              if (activeSpace) navigate(`/s/${activeSpace.id}/r/${roomId}`);
+            }}
+            onCreateRoom={handleCreateRoom}
+            onRenameRoom={handleRenameRoom}
+            onDeleteRoom={handleDeleteRoom}
+            onOpenInvites={() => setShowInvites(true)}
+            onOpenSpaceSettings={() => {
+              if (activeSpace) navigate(`/s/${activeSpace.id}/settings/overview`);
+            }}
+            onOpenStatus={() => setShowStatus(true)}
+            onDeleteSpace={handleDeleteSpace}
+            onLeaveSpace={handleLeaveSpace}
+            onLogout={handleLogout}
+          />
+        </div>
+      )}
 
-      <main className="flex min-w-0 flex-1 flex-col">
-        {error && (
-          <div
-            role="alert"
-            className="m-3 rounded-md border border-[#da373c]/40 bg-[#da373c]/10 px-3 py-2 text-xs text-[#f27477]"
-          >
-            {error}
-          </div>
-        )}
+      {/* Main Canvas area */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <TopBar
+          room={isDmRoute ? dmAsChannel : activeRoom}
+          titleOverride={isHomeRoute ? 'Home' : APP_NAME}
+          isLive={isConnected}
+          unreadNotifications={unreadNotifications}
+          isTreeOpen={isTreeOpen}
+          isSplitOpen={Boolean(splitRoom)}
+          isPeopleOpen={isPeopleOpen}
+          onToggleTree={() => setIsTreeOpen((v) => !v)}
+          onOpenSearch={() => setShowSearch(true)}
+          onOpenNotifications={() => setShowNotifications(true)}
+          onTogglePeople={() => setIsPeopleOpen((v) => !v)}
+          onToggleSplit={handleToggleSplit}
+          onOpenCommandPalette={() => setPaletteOpen(true)}
+        />
 
-        {activeServer && activeChannel && user ? (
-          activeChannel.type === 'VOICE' ? (
-            <VoiceChannelPane channel={activeChannel} currentUserId={user.id} />
-          ) : (
-            <MessagePane channel={activeChannel} myRole={activeServer.role} currentUserId={user.id} />
-          )
-        ) : (
-          <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-            {isLoadingServers ? (
-              <p className="text-sm text-[#949ba4]">Loading workspace…</p>
-            ) : servers.length === 0 ? (
-              <>
-                <h1 className="text-xl font-semibold text-[#f2f3f5]">No servers yet</h1>
-                <p className="mt-2 max-w-sm text-sm text-[#949ba4]">
-                  Create your first server or join an existing one with an invite code to start chatting.
-                </p>
-                <div className="mt-5 flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowCreateServer(true)}
-                    className="cursor-pointer rounded-md bg-[#5865f2] px-4 py-2 text-sm font-medium text-white hover:bg-[#4752c4]"
-                  >
-                    Create Server
-                  </button>
-                  <Link
-                    to="/invite"
-                    className="rounded-md bg-[#2b2d31] px-4 py-2 text-sm font-medium text-[#dbdee1] hover:bg-[#3f4147]"
-                  >
-                    Join by Invite
-                  </Link>
+        <main className="relative flex min-h-0 flex-1 overflow-hidden">
+          {isHomeRoute && !isDmRoute ? (
+            <HomeCanvas onOpenDm={handleOpenDm} />
+          ) : isDmRoute && dmAsChannel && user ? (
+            <MessagePane channel={dmAsChannel} myRole="MEMBER" currentUserId={user.id} />
+          ) : activeSpace && activeRoom && user ? (
+            <div className="flex min-w-0 flex-1 overflow-hidden">
+              <div className="flex min-w-0 flex-1 flex-col">
+                {activeRoom.type === 'VOICE' ? (
+                  <VoiceChannelPane channel={activeRoom} currentUserId={user.id} />
+                ) : (
+                  <MessagePane
+                    channel={activeRoom}
+                    myRole={activeSpace.role}
+                    currentUserId={user.id}
+                  />
+                )}
+              </div>
+
+              {/* Signature Split View: second room side by side (desktop only) */}
+              {splitRoom && (
+                <div className="hidden md:flex min-w-0 flex-1 flex-col border-l border-border">
+                  <div className="flex h-10 shrink-0 items-center justify-between border-b border-border bg-surface-1 px-3">
+                    <span className="truncate font-display text-xs font-semibold text-text">
+                      Split: {splitRoom.name}
+                    </span>
+                    <IconButton
+                      size="sm"
+                      label="Close split pane"
+                      onClick={() => setSplitRoomId(null)}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </IconButton>
+                  </div>
+                  {splitRoom.type === 'VOICE' ? (
+                    <VoiceChannelPane channel={splitRoom} currentUserId={user.id} />
+                  ) : (
+                    <MessagePane
+                      channel={splitRoom}
+                      myRole={activeSpace.role}
+                      currentUserId={user.id}
+                    />
+                  )}
                 </div>
-              </>
-            ) : (
-              <p className="text-sm text-[#949ba4]">
-                Select a channel to start chatting.
-              </p>
-            )}
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-1 items-center justify-center p-6">
+              {isLoadingSpaces ? (
+                <p className="text-sm text-text-muted">Loading {APP_NAME}…</p>
+              ) : spaces.length === 0 ? (
+                <EmptyState
+                  icon={<Compass className="h-6 w-6" />}
+                  title={`Welcome to ${APP_NAME}`}
+                  description={`Create your first ${TERMS.server.toLowerCase()} or join one with an invite code.`}
+                  action={
+                    <div className="flex flex-wrap justify-center gap-2.5">
+                      <Button onClick={() => setShowCreateSpace(true)}>
+                        <Plus className="h-4 w-4" /> Create {TERMS.server}
+                      </Button>
+                      <Button variant="secondary" asChild>
+                        <Link to="/invite">Join by Invite</Link>
+                      </Button>
+                    </div>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  title={`Select a ${TERMS.channel.toLowerCase()}`}
+                  description={`Pick a room from the sidebar or press Ctrl+K to jump anywhere.`}
+                />
+              )}
+            </div>
+          )}
+        </main>
+
+        {/* Mobile bottom tab bar (<768px) */}
+        <MobileTabBar
+          activeTab={isHomeRoute ? 'home' : mobileSpacesOpen ? 'spaces' : 'spaces'}
+          onSelectHome={() => {
+            setMobileSpacesOpen(false);
+            navigate('/home');
+          }}
+          onSelectSpaces={() => setMobileSpacesOpen(true)}
+          onSelectSearch={() => setShowSearch(true)}
+          onSelectYou={() => setShowStatus(true)}
+        />
+      </div>
+
+      {/* Persistent floating CallBar (stays visible while browsing any room/Space) */}
+      <CallBar
+        onFocusCallRoom={(channelId, serverId) => navigate(`/s/${serverId}/r/${channelId}`)}
+      />
+
+      {/* Slide-over Context Drawer for People (right sheet desktop / bottom sheet mobile) */}
+      <Sheet open={isPeopleOpen} onOpenChange={setIsPeopleOpen}>
+        <SheetContent side="right" className="p-0">
+          <div className="border-b border-border px-5 py-4">
+            <SheetTitle>{TERMS.members}</SheetTitle>
           </div>
-        )}
-      </main>
+          {activeSpace && user && (
+            <MemberList
+              members={members}
+              onlineUserIds={onlineUserIds}
+              myRole={activeSpace.role}
+              currentUserId={user.id}
+              onKickMember={handleKickMember}
+              onChangeMemberRole={handleChangeMemberRole}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
 
-      {activeServer && user && (
-        <MemberList
-          members={members}
-          onlineUserIds={onlineUserIds}
-          myRole={activeServer.role}
-          currentUserId={user.id}
-          onKickMember={handleKickMember}
-          onChangeMemberRole={handleChangeMemberRole}
-        />
-      )}
+      {/* Mobile Spaces & Rooms drawer */}
+      <Sheet open={mobileSpacesOpen} onOpenChange={setMobileSpacesOpen}>
+        <SheetContent side="left" className="p-0 max-w-[320px]">
+          <SheetTitle className="sr-only">{TERMS.servers}</SheetTitle>
+          <div className="flex h-full">
+            <div className="flex w-14 flex-col items-center gap-2 border-r border-border bg-bg py-3">
+              {spaces.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => navigate(`/s/${s.id}`)}
+                  className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-[12px] bg-surface-1 font-display text-xs font-semibold text-text hover:bg-accent hover:text-accent-ink"
+                >
+                  {s.name.slice(0, 2).toUpperCase()}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileSpacesOpen(false);
+                  setShowCreateSpace(true);
+                }}
+                aria-label="Create space"
+                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-[12px] bg-surface-1 text-accent-2"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-hidden">
+              <RoomTree
+                space={activeSpace}
+                rooms={rooms}
+                activeRoomId={activeRoom?.id ?? null}
+                participantsByChannel={participantsByChannel}
+                user={user}
+                myStatus={myStatus}
+                onSelectRoom={(roomId) => {
+                  if (activeSpace) {
+                    navigate(`/s/${activeSpace.id}/r/${roomId}`);
+                    setMobileSpacesOpen(false);
+                  }
+                }}
+                onCreateRoom={handleCreateRoom}
+                onRenameRoom={handleRenameRoom}
+                onDeleteRoom={handleDeleteRoom}
+                onOpenInvites={() => {
+                  setMobileSpacesOpen(false);
+                  setShowInvites(true);
+                }}
+                onOpenSpaceSettings={() => {
+                  setMobileSpacesOpen(false);
+                  if (activeSpace) navigate(`/s/${activeSpace.id}/settings/overview`);
+                }}
+                onOpenStatus={() => {
+                  setMobileSpacesOpen(false);
+                  setShowStatus(true);
+                }}
+                onDeleteSpace={handleDeleteSpace}
+                onLeaveSpace={handleLeaveSpace}
+                onLogout={handleLogout}
+              />
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
 
-      {showCreateServer && (
+      {/* Global Ctrl/Cmd+K Command Palette */}
+      <AppCommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        spaces={spaces}
+        rooms={rooms}
+        people={members}
+        onGoHome={() => navigate('/home')}
+        onSelectSpace={(id) => navigate(`/s/${id}`)}
+        onSelectRoom={(roomId) => {
+          if (activeSpace) navigate(`/s/${activeSpace.id}/r/${roomId}`);
+        }}
+        onOpenCreateSpace={() => setShowCreateSpace(true)}
+        onOpenSearch={() => setShowSearch(true)}
+        onOpenPeople={() => setIsPeopleOpen(true)}
+      />
+
+      {showCreateSpace && (
         <CreateServerModal
-          onClose={() => setShowCreateServer(false)}
-          onCreate={handleCreateServer}
+          onClose={() => setShowCreateSpace(false)}
+          onCreate={handleCreateSpace}
         />
       )}
 
-      {showInvites && activeServer && (
+      {showInvites && activeSpace && (
         <InviteModal
-          serverId={activeServer.id}
-          serverName={activeServer.name}
+          serverId={activeSpace.id}
+          serverName={activeSpace.name}
           onClose={() => setShowInvites(false)}
         />
       )}
 
-      {showWebhooks && activeServer && (
-        <WebhooksModal
-          serverId={activeServer.id}
-          serverName={activeServer.name}
-          onClose={() => setShowWebhooks(false)}
+      {isSettingsRoute && activeSpace && (
+        <SpaceSettingsModal
+          space={activeSpace}
+          initialTab={routeSettingsTab ?? 'overview'}
+          onClose={() =>
+            navigate(
+              activeRoom ? `/s/${activeSpace.id}/r/${activeRoom.id}` : `/s/${activeSpace.id}`,
+            )
+          }
+          onDeleteSpace={handleDeleteSpace}
         />
       )}
 
@@ -552,26 +723,32 @@ export default function WorkspacePage() {
           unreadCount={unreadNotifications}
           error={notificationsError}
           onClose={() => setShowNotifications(false)}
-          onMarkRead={handleMarkNotificationRead}
-          onMarkAllRead={handleMarkAllNotificationsRead}
-          onJumpToChannel={(serverId, channelId) => navigate(`/channels/${serverId}/${channelId}`)}
-        />
-      )}
-
-      {showFriends && (
-        <FriendsModal
-          onClose={() => setShowFriends(false)}
-          onOpenDm={() => setShowFriends(false)}
+          onMarkRead={async (id) => {
+            await markNotificationReadApi(id);
+            setNotifications((prev) =>
+              prev.map((n) => (n.id === id ? { ...n, readAt: new Date().toISOString() } : n)),
+            );
+            setUnreadNotifications((c) => Math.max(0, c - 1));
+          }}
+          onMarkAllRead={async () => {
+            await markAllNotificationsReadApi();
+            const now = new Date().toISOString();
+            setNotifications((prev) => prev.map((n) => (n.readAt ? n : { ...n, readAt: now })));
+            setUnreadNotifications(0);
+          }}
+          onJumpToChannel={(spaceId, roomId) => navigate(`/s/${spaceId}/r/${roomId}`)}
         />
       )}
 
       {showSearch && (
         <SearchModal
-          activeServerId={activeServer?.id}
+          activeServerId={activeSpace?.id}
           onClose={() => setShowSearch(false)}
           onSelectResult={(result) => {
             if (result.serverId) {
-              navigate(`/channels/${result.serverId}/${result.channelId}`);
+              navigate(`/s/${result.serverId}/r/${result.channelId}`);
+            } else {
+              navigate(`/home/dm/${result.channelId}`);
             }
           }}
         />

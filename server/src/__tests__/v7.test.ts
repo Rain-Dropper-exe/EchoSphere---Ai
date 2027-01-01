@@ -1,7 +1,7 @@
 // Automated Vitest tests for V7 voice room registry, disconnect cleanup,
 // and custom status / activity validation.
 
-import { UpdateStatusRequestSchema } from '@discord/shared';
+import { UpdateStatusRequestSchema } from '@echosphere/shared';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../lib/prisma.js', () => ({

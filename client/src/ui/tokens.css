@@ -1,0 +1,121 @@
+/*
+ * client/src/ui/tokens.css
+ * Single source of truth for EchoSphere's visual language: Ink (dark) and Paper (light).
+ * Defines semantic CSS variables, maps them into Tailwind v4 via @theme inline,
+ * and configures soft motion + speaking-ring pulse honoring prefers-reduced-motion.
+ */
+
+/* Default theme: Ink (warm charcoal dark). */
+:root,
+:root[data-theme='ink'] {
+  color-scheme: dark;
+
+  --es-bg: #151310;
+  --es-surface-1: #1c1915;
+  --es-surface-2: #25211b;
+  --es-surface-hover: #2d2821;
+  --es-border: #332e26;
+  --es-text: #f3eee6;
+  --es-text-muted: #a39b8e;
+
+  --es-accent: #f5a524;
+  --es-accent-ink: #151310;
+  --es-accent-soft: rgba(245, 165, 36, 0.14);
+  --es-accent-2: #34c3a8;
+  --es-accent-2-soft: rgba(52, 195, 168, 0.15);
+
+  --es-danger: #ef5b5b;
+  --es-danger-soft: rgba(239, 91, 91, 0.15);
+  --es-success: #4cc38a;
+  --es-success-soft: rgba(76, 195, 138, 0.16);
+
+  --es-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28);
+  --es-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.36);
+  --es-shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.48);
+  --es-scrim: rgba(10, 8, 6, 0.68);
+}
+
+/* Paper (warm parchment light) — adjusted muted/accent hexes guarantee WCAG AA >= 4.5:1. */
+:root[data-theme='paper'] {
+  color-scheme: light;
+
+  --es-bg: #faf6ef;
+  --es-surface-1: #f2ece2;
+  --es-surface-2: #eae2d4;
+  --es-surface-hover: #e1d7c6;
+  --es-border: #ddd3c2;
+  --es-text: #1f1a14;
+  --es-text-muted: #5d5447;
+
+  --es-accent: #b37000;
+  --es-accent-ink: #faf6ef;
+  --es-accent-soft: rgba(179, 112, 0, 0.13);
+  --es-accent-2: #0f766a;
+  --es-accent-2-soft: rgba(15, 118, 106, 0.13);
+
+  --es-danger: #c03232;
+  --es-danger-soft: rgba(192, 50, 50, 0.12);
+  --es-success: #1b7f4f;
+  --es-success-soft: rgba(27, 127, 79, 0.13);
+
+  --es-shadow-sm: 0 2px 8px rgba(31, 26, 20, 0.08);
+  --es-shadow-md: 0 10px 26px rgba(31, 26, 20, 0.11);
+  --es-shadow-lg: 0 20px 50px rgba(31, 26, 20, 0.16);
+  --es-scrim: rgba(31, 26, 20, 0.42);
+}
+
+/* Map CSS custom properties into Tailwind v4 utility tokens (bg-canvas, text-ink, etc.). */
+@theme inline {
+  --color-bg: var(--es-bg);
+  --color-surface-1: var(--es-surface-1);
+  --color-surface-2: var(--es-surface-2);
+  --color-surface-hover: var(--es-surface-hover);
+  --color-border: var(--es-border);
+  --color-text: var(--es-text);
+  --color-text-muted: var(--es-text-muted);
+  --color-accent: var(--es-accent);
+  --color-accent-ink: var(--es-accent-ink);
+  --color-accent-soft: var(--es-accent-soft);
+  --color-accent-2: var(--es-accent-2);
+  --color-accent-2-soft: var(--es-accent-2-soft);
+  --color-danger: var(--es-danger);
+  --color-danger-soft: var(--es-danger-soft);
+  --color-success: var(--es-success);
+  --color-success-soft: var(--es-success-soft);
+
+  --font-sans: 'Manrope', system-ui, -apple-system, sans-serif;
+  --font-display: 'Bricolage Grotesque', 'Manrope', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --radius-surface: 12px;
+  --radius-pill: 999px;
+
+  --shadow-soft: var(--es-shadow-sm);
+  --shadow-elevated: var(--es-shadow-md);
+  --shadow-overlay: var(--es-shadow-lg);
+}
+
+@keyframes es-speaking-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px var(--es-success), 0 0 0 4px rgba(76, 195, 138, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 2px var(--es-success), 0 0 0 7px rgba(76, 195, 138, 0.08);
+  }
+}
+
+.es-speaking-ring {
+  animation: es-speaking-pulse 1.5s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

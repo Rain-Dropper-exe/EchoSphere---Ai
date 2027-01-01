@@ -15,7 +15,7 @@ import {
   type ListFriendsResponse,
   type ReadStatePublic,
   type SearchResultItem,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { ApiError, apiFetch, parseErrorResponse } from './api';
 
 async function parseOrThrow<T>(

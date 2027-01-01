@@ -2,7 +2,7 @@
 // Redis Stream event bus publish/parse roundtrip, multi-tab presence counting,
 // typing indicator TTL, and Socket.IO room event routing.
 
-import type { DomainEvent } from '@discord/shared';
+import type { DomainEvent } from '@echosphere/shared';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { EventBusClient } from '../events/eventBus.js';
 import type { PresenceRedisLike } from '../sockets/presence.js';

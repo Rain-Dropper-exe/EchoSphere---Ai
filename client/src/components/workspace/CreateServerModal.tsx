@@ -2,7 +2,7 @@
 // Modal dialog for creating a new server, validated against CreateServerRequestSchema.
 
 import { useState, type FormEvent } from 'react';
-import { CreateServerRequestSchema } from '@discord/shared';
+import { CreateServerRequestSchema } from '@echosphere/shared';
 
 interface CreateServerModalProps {
   onClose: () => void;

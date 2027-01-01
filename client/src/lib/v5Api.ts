@@ -22,7 +22,7 @@ import {
   type PresignUploadResponse,
   type WebhookDeliveryPublic,
   type WebhookPublic,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { ApiError, apiFetch, parseErrorResponse } from './api';
 
 async function parseOrThrow<T>(

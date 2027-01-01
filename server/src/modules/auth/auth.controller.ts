@@ -1,5 +1,5 @@
 // HTTP controller layer for /api/v1/auth endpoints.
-// Controllers only validate input with @discord/shared Zod schemas, call auth.service.ts,
+// Controllers only validate input with @echosphere/shared Zod schemas, call auth.service.ts,
 // set/clear the HttpOnly refresh cookie, and send JSON or redirects.
 
 import {
@@ -7,7 +7,7 @@ import {
   RegisterRequestSchema,
   type OAuthProviders,
   type UserPublic,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import type { NextFunction, Request, Response } from 'express';
 import { env } from '../../lib/env.js';
 import {

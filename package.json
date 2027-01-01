@@ -1,5 +1,5 @@
 {
-  "name": "discord-clone",
+  "name": "echosphere",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "pnpm -r --parallel dev",
-    "build": "pnpm --filter @discord/shared build && pnpm -r --filter '!@discord/shared' build",
+    "build": "pnpm --filter @echosphere/shared build && pnpm -r --filter '!@echosphere/shared' build",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
     "test": "pnpm -r test",

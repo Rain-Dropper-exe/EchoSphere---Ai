@@ -3,7 +3,7 @@
 // join via invite code, or open the system health status page.
 
 import { Link } from 'react-router-dom';
-import type { ServerSummary } from '@discord/shared';
+import type { ServerSummary } from '@echosphere/shared';
 
 interface ServerRailProps {
   servers: ServerSummary[];

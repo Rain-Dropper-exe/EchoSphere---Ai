@@ -2,7 +2,7 @@
 // Separating checks here keeps health.controller.ts thin (HTTP parsing/response only)
 // and makes it easy to probe Postgres and Redis cleanly.
 
-import type { HealthResponse, ReadyResponse, ServiceCheckStatus } from '@discord/shared';
+import type { HealthResponse, ReadyResponse, ServiceCheckStatus } from '@echosphere/shared';
 import { logger } from '../../lib/logger.js';
 import { prisma } from '../../lib/prisma.js';
 import { redis } from '../../lib/redis.js';

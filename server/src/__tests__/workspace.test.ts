@@ -7,7 +7,7 @@ import {
   CreateServerResponseSchema,
   ListMessagesResponseSchema,
   type ServerRole,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';

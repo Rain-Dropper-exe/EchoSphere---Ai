@@ -2,7 +2,7 @@
 // Tenor GIF picker routed through the server proxy (/api/v1/gifs/search) so the API key stays server-side.
 
 import { useState, type FormEvent } from 'react';
-import type { GifItem } from '@discord/shared';
+import type { GifItem } from '@echosphere/shared';
 import { ApiError } from '../../lib/api';
 import { searchGifsApi } from '../../lib/v6Api';
 

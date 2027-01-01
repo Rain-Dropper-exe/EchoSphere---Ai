@@ -1,31 +1,62 @@
 /*
  * client/src/index.css
- * Global stylesheet for the React client.
- * Loads Tailwind CSS v4 and sets minimal dark-theme base styles inspired by Discord.
+ * Global stylesheet loading Tailwind CSS v4 and EchoSphere's Ink/Paper design tokens.
+ * Sets base typography (Manrope 15px, Bricolage Grotesque headings, JetBrains Mono code).
  */
 
-/* Tailwind v4 uses a single CSS @import instead of tailwind.config.js + @tailwind directives.
- * Combined with @tailwindcss/vite, this scans our TSX files and generates only the utility classes we use. */
 @import 'tailwindcss';
+@import './ui/tokens.css';
 
 @layer base {
   html,
   body,
   #root {
     min-height: 100%;
+    height: 100%;
   }
 
   body {
     margin: 0;
-    background-color: #1e1f22;
-    color: #f2f3f5;
-    font-family:
-      'Inter',
-      system-ui,
-      -apple-system,
-      BlinkMacSystemFont,
-      'Segoe UI',
-      Roboto,
-      sans-serif;
+    background-color: var(--es-bg);
+    color: var(--es-text);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  code,
+  pre,
+  kbd {
+    font-family: var(--font-mono);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--es-accent);
+    outline-offset: 2px;
+  }
+
+  /* Subtle themed scrollbars */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--es-border);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--es-text-muted);
   }
 }

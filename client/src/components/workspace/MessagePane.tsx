@@ -1,9 +1,21 @@
 // client/src/components/workspace/MessagePane.tsx
-// Main chat area for the selected TEXT channel powered by V4 Socket.IO real-time events.
-// Joins channel:<id> room, receives live message/typing updates, refetches missed messages on
-// reconnect using cursor pagination, and keeps mutations on REST.
+// Virtualized chat room powered by @tanstack/react-virtual and Socket.IO real-time events.
+// Collapses consecutive messages (<5 min), highlights own messages with a soft amber tint,
+// renders curved reply lines, hover toolbar + right-click ContextMenu (no dead buttons!),
+// Cozy/Compact density, Skeleton loading, and auto-growing composer with uploads & GIFs.
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import {
+  ImagePlus,
+  MessageSquare,
+  Pencil,
+  Reply,
+  SendHorizontal,
+  SmilePlus,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   ALLOWED_UPLOAD_CONTENT_TYPES,
   EditMessageRequestSchema,
@@ -18,7 +30,7 @@ import {
   type MessagePublic,
   type ServerRole,
   type TypingUpdatePayload,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import {
   confirmUploadApi,
   presignUploadApi,
@@ -35,11 +47,27 @@ import {
   listMessagesApi,
   sendMessageApi,
 } from '../../lib/workspaceApi';
-import GifPickerModal from './GifPickerModal';
 import { useSocket } from '../../providers/socketContext';
+import { useThemeStore } from '../../stores/themeStore';
+import {
+  Avatar,
+  Badge,
+  Button,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+  EmptyState,
+  IconButton,
+  Skeleton,
+  cn,
+  toast,
+} from '../../ui';
+import GifPickerModal from './GifPickerModal';
 
-// Throttle outgoing typing:start events so every keystroke does not hit Socket.IO + Redis.
 const TYPING_EMIT_THROTTLE_MS = 2000;
+const COLLAPSE_WINDOW_MS = 5 * 60 * 1000;
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '🎉'] as const;
 
 interface MessagePaneProps {
@@ -55,6 +83,7 @@ type ActiveTyper = {
 
 export default function MessagePane({ channel, myRole, currentUserId }: MessagePaneProps) {
   const { socket, isConnected, reconnectCount } = useSocket();
+  const density = useThemeStore((s) => s.density);
 
   const [messages, setMessages] = useState<MessagePublic[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -68,21 +97,30 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
   const [attachmentsByMessage, setAttachmentsByMessage] = useState<
     Map<string, AttachmentPublic[]>
   >(new Map());
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
-
-  const [typingUsers, setTypingUsers] = useState<Map<string, ActiveTyper>>(new Map());
-  const lastTypingEmitRef = useRef<number>(0);
-
   const [replyTarget, setReplyTarget] = useState<MessagePublic | null>(null);
   const [showGifPicker, setShowGifPicker] = useState(false);
   const [reactionsByMessage, setReactionsByMessage] = useState<
     Map<string, Map<string, Set<string>>>
   >(new Map());
 
+  const [typingUsers, setTypingUsers] = useState<Map<string, ActiveTyper>>(new Map());
+  const lastTypingEmitRef = useRef<number>(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const scrollParentRef = useRef<HTMLDivElement | null>(null);
+
   const canDeleteAny = hasPermission(myRole, 'message:delete_any');
+
+  // @tanstack/react-virtual keeps DOM size small even with thousands of messages.
+  const virtualizer = useVirtualizer({
+    count: messages.length,
+    getScrollElement: () => scrollParentRef.current,
+    estimateSize: () => (density === 'compact' ? 32 : 56),
+    overscan: 12,
+  });
 
   const fetchLatest = useCallback(
     async (showSpinner: boolean) => {
@@ -91,7 +129,6 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
       }
       try {
         const page = await listMessagesApi(channel.id, { limit: MESSAGE_PAGE_DEFAULT_LIMIT });
-        // Server returns newest first; reverse so chat reads oldest (top) to newest (bottom).
         const chronological = [...page.messages].reverse();
         setMessages((prev) => {
           if (showSpinner || prev.length === 0) {
@@ -116,7 +153,7 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
     [channel.id],
   );
 
-  // Initial channel load (clear all channel-scoped state to prevent stale replies/reactions).
+  // Reset all channel-scoped state cleanly when switching rooms.
   useEffect(() => {
     setMessages([]);
     setNextCursor(null);
@@ -129,67 +166,57 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
     void fetchLatest(true);
   }, [fetchLatest]);
 
-  // After a socket reconnect, refetch latest page via REST to catch up on missed messages.
   useEffect(() => {
     if (reconnectCount > 0) {
       void fetchLatest(false);
     }
   }, [reconnectCount, fetchLatest]);
 
-  // Join/leave channel room and subscribe to live message & typing events.
+  // Auto-grow composer height up to 160px.
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [draft]);
+
   useEffect(() => {
     if (!socket) {
       return;
     }
-
     socket.emit(SOCKET_EVENTS.CHANNEL_JOIN, { channelId: channel.id });
 
     const onMessageCreated = (event: Extract<DomainEvent, { type: 'message.created' }>) => {
       const incoming = event.payload.message;
-      if (incoming.channelId !== channel.id) {
-        return;
-      }
+      if (incoming.channelId !== channel.id) return;
       setMessages((prev) => {
-        if (prev.some((m) => m.id === incoming.id)) {
-          return prev;
-        }
+        if (prev.some((m) => m.id === incoming.id)) return prev;
         return [...prev, incoming].sort((a, b) => a.id.localeCompare(b.id));
       });
     };
 
     const onMessageUpdated = (event: Extract<DomainEvent, { type: 'message.updated' }>) => {
       const updated = event.payload.message;
-      if (updated.channelId !== channel.id) {
-        return;
-      }
+      if (updated.channelId !== channel.id) return;
       setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
     };
 
     const onMessageDeleted = (event: Extract<DomainEvent, { type: 'message.deleted' }>) => {
-      if (event.payload.channelId !== channel.id) {
-        return;
-      }
+      if (event.payload.channelId !== channel.id) return;
       setMessages((prev) => prev.filter((m) => m.id !== event.payload.messageId));
     };
 
     const onTypingUpdate = (payload: TypingUpdatePayload) => {
-      if (payload.channelId !== channel.id || payload.userId === currentUserId) {
-        return;
-      }
+      if (payload.channelId !== channel.id || payload.userId === currentUserId) return;
       setTypingUsers((prev) => {
         const next = new Map(prev);
-        next.set(payload.userId, {
-          username: payload.username,
-          expiresAt: payload.expiresAt,
-        });
+        next.set(payload.userId, { username: payload.username, expiresAt: payload.expiresAt });
         return next;
       });
     };
 
     const onReactionAdded = (event: Extract<DomainEvent, { type: 'reaction.added' }>) => {
-      if (event.payload.channelId !== channel.id) {
-        return;
-      }
+      if (event.payload.channelId !== channel.id) return;
       setReactionsByMessage((prev) => {
         const next = new Map(prev);
         const byEmoji = new Map(next.get(event.payload.messageId) ?? []);
@@ -202,9 +229,7 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
     };
 
     const onReactionRemoved = (event: Extract<DomainEvent, { type: 'reaction.removed' }>) => {
-      if (event.payload.channelId !== channel.id) {
-        return;
-      }
+      if (event.payload.channelId !== channel.id) return;
       setReactionsByMessage((prev) => {
         const next = new Map(prev);
         const byEmoji = new Map(next.get(event.payload.messageId) ?? []);
@@ -238,11 +263,8 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
     };
   }, [socket, channel.id, currentUserId]);
 
-  // Periodically prune expired typing indicators.
   useEffect(() => {
-    if (typingUsers.size === 0) {
-      return;
-    }
+    if (typingUsers.size === 0) return;
     const timer = window.setInterval(() => {
       const now = Date.now();
       setTypingUsers((prev) => {
@@ -260,10 +282,14 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
     return () => window.clearInterval(timer);
   }, [typingUsers.size]);
 
+  useEffect(() => {
+    const newest = messages[messages.length - 1];
+    if (!newest) return;
+    void markChannelReadApi(channel.id, newest.id).catch(() => undefined);
+  }, [channel.id, messages]);
+
   const emitTypingIfNeeded = () => {
-    if (!socket || !isConnected) {
-      return;
-    }
+    if (!socket || !isConnected) return;
     const now = Date.now();
     if (now - lastTypingEmitRef.current >= TYPING_EMIT_THROTTLE_MS) {
       lastTypingEmitRef.current = now;
@@ -272,9 +298,7 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
   };
 
   const handleLoadOlder = async () => {
-    if (!nextCursor || isLoadingOlder) {
-      return;
-    }
+    if (!nextCursor || isLoadingOlder) return;
     setIsLoadingOlder(true);
     try {
       const page = await listMessagesApi(channel.id, {
@@ -289,22 +313,11 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
       });
       setNextCursor(page.nextCursor);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load older messages.');
+      toast.error(err instanceof Error ? err.message : 'Failed to load older messages.');
     } finally {
       setIsLoadingOlder(false);
     }
   };
-
-  // Report the latest visible message as read to keep ReadState in sync.
-  useEffect(() => {
-    const newest = messages[messages.length - 1];
-    if (!newest) {
-      return;
-    }
-    void markChannelReadApi(channel.id, newest.id).catch(() => {
-      // Non-critical background read receipt.
-    });
-  }, [channel.id, messages]);
 
   const handleToggleReaction = async (messageId: string, emoji: string) => {
     const existing = reactionsByMessage.get(messageId)?.get(emoji)?.has(currentUserId) ?? false;
@@ -315,60 +328,57 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
         await addReactionApi(messageId, emoji);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update reaction.');
+      toast.error(err instanceof Error ? err.message : 'Failed to update reaction.');
     }
   };
 
-  const handleSend = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submitMessage = async () => {
     const parsed = SendMessageRequestSchema.safeParse({
       content: draft,
       replyToId: replyTarget?.id,
     });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Message cannot be empty.');
-      return;
-    }
+    if (!parsed.success) return;
 
     setIsSending(true);
-    setError(null);
     try {
       const created = await sendMessageApi(channel.id, parsed.data);
-      // Deduplicate in case message.created arrived over Socket.IO before the REST response resolved.
-      setMessages((prev) => {
-        if (prev.some((m) => m.id === created.id)) {
-          return prev;
-        }
-        return [...prev, created];
-      });
+      setMessages((prev) => (prev.some((m) => m.id === created.id) ? prev : [...prev, created]));
       setDraft('');
       setReplyTarget(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to send message.');
+      toast.error(err instanceof Error ? err.message : 'Failed to send message.');
     } finally {
       setIsSending(false);
     }
   };
 
-  const handleFileChange = async (file: File | undefined) => {
-    if (!file) {
-      return;
+  const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void submitMessage();
+  };
+
+  const handleComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      void submitMessage();
     }
+  };
+
+  const handleFileChange = async (file: File | undefined) => {
+    if (!file) return;
     const allowed = ALLOWED_UPLOAD_CONTENT_TYPES as readonly string[];
     if (!allowed.includes(file.type)) {
-      setError(`Unsupported file type (${file.type || 'unknown'}).`);
+      toast.error(`Unsupported file type (${file.type || 'unknown'}).`);
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      setError(`File exceeds maximum size of ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB.`);
+      toast.error(`File exceeds maximum size of ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB.`);
       return;
     }
 
     setIsUploading(true);
-    setError(null);
     try {
       const contentType = file.type as (typeof ALLOWED_UPLOAD_CONTENT_TYPES)[number];
-      // Step 1: Request a short-lived presigned PUT URL from the API.
       const presign = await presignUploadApi({
         filename: file.name,
         contentType,
@@ -376,11 +386,7 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
         purpose: 'attachment',
         channelId: channel.id,
       });
-
-      // Step 2: Upload bytes directly to MinIO/S3 (bypassing the Express server).
       await uploadFileToPresignedUrl(presign.uploadUrl, file);
-
-      // Step 3: Create the message and confirm the Attachment row linked to it.
       const messageText = draft.trim() || `Uploaded ${file.name}`;
       const created = await sendMessageApi(channel.id, { content: messageText });
       const confirmed = await confirmUploadApi({
@@ -397,37 +403,31 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
         const attachment = confirmed.attachment;
         setAttachmentsByMessage((prev) => {
           const next = new Map(prev);
-          const list = next.get(created.id) ?? [];
-          next.set(created.id, [...list, attachment]);
+          next.set(created.id, [...(next.get(created.id) ?? []), attachment]);
           return next;
         });
       }
       setDraft('');
+      toast.success(`Uploaded ${file.name}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to upload file.');
+      toast.error(err instanceof Error ? err.message : 'Failed to upload file.');
     } finally {
       setIsUploading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
   const handleEditSubmit = async (event: FormEvent<HTMLFormElement>, messageId: string) => {
     event.preventDefault();
     const parsed = EditMessageRequestSchema.safeParse({ content: editDraft });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Message cannot be empty.');
-      return;
-    }
-
+    if (!parsed.success) return;
     try {
       const updated = await editMessageApi(messageId, parsed.data);
       setMessages((prev) => prev.map((m) => (m.id === messageId ? updated : m)));
       setEditingId(null);
       setEditDraft('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to edit message.');
+      toast.error(err instanceof Error ? err.message : 'Failed to edit message.');
     }
   };
 
@@ -436,10 +436,11 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
       await deleteMessageApi(messageId);
       setMessages((prev) => prev.filter((m) => m.id !== messageId));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete message.');
+      toast.error(err instanceof Error ? err.message : 'Failed to delete message.');
     }
   };
 
+  const messagesById = new Map(messages.map((m) => [m.id, m]));
   const activeTyperNames = Array.from(typingUsers.values()).map((t) => t.username);
   const typingLabel =
     activeTyperNames.length === 1
@@ -451,261 +452,346 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
           : '';
 
   return (
-    <section className="flex min-w-0 flex-1 flex-col bg-[#313338]">
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-[#1e1f22] px-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="text-lg font-medium text-[#80848e]" aria-hidden="true">
-            #
-          </span>
-          <h1 className="truncate text-sm font-semibold text-[#f2f3f5]">{channel.name}</h1>
-        </div>
-        <span
-          className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${
-            isConnected ? 'text-[#23a55a]' : 'text-[#f0b232]'
-          }`}
-        >
-          <span
-            className={`h-2 w-2 rounded-full ${isConnected ? 'bg-[#23a55a]' : 'bg-[#f0b232]'}`}
-            aria-hidden="true"
-          />
-          {isConnected ? 'Live' : 'Reconnecting…'}
-        </span>
-      </header>
-
-      <div className="flex-1 overflow-y-auto px-4 py-4">
+    <section className="flex min-w-0 flex-1 flex-col bg-bg">
+      <div ref={scrollParentRef} className="flex-1 overflow-y-auto px-3 md:px-5 py-4">
         {error && (
-          <div
-            role="alert"
-            className="mb-3 rounded-md border border-[#da373c]/40 bg-[#da373c]/10 px-3 py-2 text-xs text-[#f27477]"
-          >
-            {error}
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-[12px] border border-danger/40 bg-danger-soft px-4 py-2.5 text-sm text-danger">
+            <span>{error}</span>
+            <Button variant="secondary" size="sm" onClick={() => void fetchLatest(true)}>
+              Retry
+            </Button>
           </div>
         )}
 
-        {nextCursor && (
+        {nextCursor && !isLoading && (
           <div className="mb-4 flex justify-center">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={isLoadingOlder}
               onClick={() => void handleLoadOlder()}
-              disabled={isLoadingOlder}
-              className="cursor-pointer rounded-md bg-[#2b2d31] px-3 py-1.5 text-xs font-medium text-[#dbdee1] hover:bg-[#3f4147] disabled:opacity-60"
             >
-              {isLoadingOlder ? 'Loading…' : 'Load older messages'}
-            </button>
+              {isLoadingOlder ? 'Loading…' : 'Load earlier messages'}
+            </Button>
           </div>
         )}
 
         {isLoading ? (
-          <p className="text-sm text-[#949ba4]">Loading messages…</p>
-        ) : messages.length === 0 ? (
-          <div className="py-12 text-center">
-            <p className="text-base font-semibold text-[#f2f3f5]">Welcome to #{channel.name}</p>
-            <p className="mt-1 text-sm text-[#949ba4]">
-              No messages yet. Start the conversation below!
-            </p>
+          <div className="space-y-4 py-2">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <div key={n} className="flex items-start gap-3">
+                <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-3.5 w-36" />
+                  <Skeleton className="h-4 w-3/4" />
+                </div>
+              </div>
+            ))}
           </div>
+        ) : messages.length === 0 ? (
+          <EmptyState
+            icon={<MessageSquare className="h-6 w-6" />}
+            title={`Welcome to #${channel.name}`}
+            description="No messages yet. Say hello to start the conversation."
+            className="my-12"
+          />
         ) : (
-          <ul className="space-y-3">
-            {messages.map((message) => {
-              const isAuthor = message.authorId === currentUserId;
-              const canDelete = isAuthor || canDeleteAny;
+          <div
+            style={{
+              height: `${virtualizer.getTotalSize()}px`,
+              position: 'relative',
+              width: '100%',
+            }}
+          >
+            {virtualizer.getVirtualItems().map((virtualItem) => {
+              const message = messages[virtualItem.index];
+              if (!message) return null;
+
+              const prev = virtualItem.index > 0 ? messages[virtualItem.index - 1] : undefined;
+              const isCollapsed =
+                Boolean(prev) &&
+                !message.replyToId &&
+                prev!.authorId === message.authorId &&
+                new Date(message.createdAt).getTime() - new Date(prev!.createdAt).getTime() <
+                  COLLAPSE_WINDOW_MS;
+
+              const isOwn = message.authorId === currentUserId;
+              const canDelete = isOwn || canDeleteAny;
               const isEditing = editingId === message.id;
+              const repliedParent = message.replyToId ? messagesById.get(message.replyToId) : undefined;
+              const reactionEntries = Array.from(reactionsByMessage.get(message.id)?.entries() ?? []);
 
               return (
-                <li
+                <div
                   key={message.id}
-                  className="group flex items-start gap-3 rounded-md px-2 py-1 hover:bg-[#2e3035]"
+                  data-index={virtualItem.index}
+                  ref={virtualizer.measureElement}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${virtualItem.start}px)`,
+                  }}
                 >
-                  <div
-                    className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#5865f2] text-xs font-bold text-white"
-                    aria-hidden="true"
-                  >
-                    {message.author.username.slice(0, 2).toUpperCase()}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-baseline gap-2">
-                      <span className="text-sm font-semibold text-[#f2f3f5]">
-                        {message.author.username}
-                      </span>
-                      {message.author.isBot && (
-                        <span className="rounded bg-[#5865f2] px-1 py-0.5 text-[9px] font-bold uppercase text-white">
-                          Bot
-                        </span>
-                      )}
-                      <time
-                        dateTime={message.createdAt}
-                        className="text-[11px] text-[#949ba4]"
-                      >
-                        {new Date(message.createdAt).toLocaleString()}
-                      </time>
-                      {message.editedAt && (
-                        <span className="text-[10px] text-[#949ba4]">(edited)</span>
-                      )}
-                    </div>
-
-                    {isEditing ? (
-                      <form
-                        onSubmit={(e) => void handleEditSubmit(e, message.id)}
-                        className="mt-1 space-y-1.5"
-                      >
-                        <input
-                          type="text"
-                          value={editDraft}
-                          onChange={(e) => setEditDraft(e.target.value)}
-                          autoFocus
-                          className="w-full rounded bg-[#1e1f22] px-3 py-1.5 text-sm text-[#f2f3f5] outline-none ring-1 ring-[#5865f2]"
-                        />
-                        <div className="flex gap-2 text-xs">
-                          <button
-                            type="submit"
-                            className="cursor-pointer rounded bg-[#5865f2] px-2.5 py-0.5 font-medium text-white"
-                          >
-                            Save
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingId(null);
-                              setEditDraft('');
-                            }}
-                            className="cursor-pointer text-[#949ba4] hover:underline"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </form>
-                    ) : (
-                      <>
-                        <p className="mt-0.5 break-words text-sm text-[#dbdee1]">
-                          {message.content}
-                        </p>
-                        {(attachmentsByMessage.get(message.id) ?? []).map((att) =>
-                          att.contentType.startsWith('image/') ? (
-                            <a
-                              key={att.id}
-                              href={att.downloadUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="mt-2 inline-block overflow-hidden rounded-lg border border-[#3f4147]"
-                            >
-                              <img
-                                src={att.downloadUrl}
-                                alt={att.filename}
-                                className="max-h-64 max-w-sm object-contain"
-                              />
-                            </a>
-                          ) : (
-                            <a
-                              key={att.id}
-                              href={att.downloadUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="mt-2 inline-flex items-center gap-2 rounded-md border border-[#3f4147] bg-[#2b2d31] px-3 py-1.5 text-xs text-[#00a8fc] hover:underline"
-                            >
-                              <span>{att.filename}</span>
-                              <span className="text-[#949ba4]">
-                                ({Math.ceil(att.sizeBytes / 1024)} KB)
-                              </span>
-                            </a>
-                          ),
+                  <ContextMenu>
+                    <ContextMenuTrigger asChild>
+                      <article
+                        className={cn(
+                          'group relative flex items-start gap-3 rounded-[10px] px-3 transition duration-150 ease-out hover:bg-surface-1',
+                          isOwn && 'border-l-2 border-accent/60 bg-accent-soft/40',
+                          density === 'compact'
+                            ? 'py-0.5 text-[14px]'
+                            : isCollapsed
+                              ? 'py-0.5'
+                              : 'pt-2.5 pb-1',
                         )}
-                        {Array.from(reactionsByMessage.get(message.id)?.entries() ?? []).length >
-                          0 && (
-                          <div className="mt-1.5 flex flex-wrap gap-1">
-                            {Array.from(reactionsByMessage.get(message.id)?.entries() ?? []).map(
-                              ([emoji, users]) => {
-                                const reacted = users.has(currentUserId);
-                                return (
-                                  <button
-                                    key={emoji}
-                                    type="button"
-                                    onClick={() => void handleToggleReaction(message.id, emoji)}
-                                    className={`inline-flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 text-xs ${
-                                      reacted
-                                        ? 'border-[#5865f2] bg-[#5865f2]/20 text-[#f2f3f5]'
-                                        : 'border-[#3f4147] bg-[#2b2d31] text-[#dbdee1]'
-                                    }`}
+                      >
+                        {isCollapsed || density === 'compact' ? (
+                          <div className="w-9 shrink-0 pt-0.5 text-right font-mono text-[10px] text-text-muted opacity-0 group-hover:opacity-100">
+                            {new Date(message.createdAt).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </div>
+                        ) : (
+                          <Avatar name={message.author.username} size="md" className="mt-0.5" />
+                        )}
+
+                        <div className="min-w-0 flex-1">
+                          {/* Curved reply thread indicator */}
+                          {repliedParent && (
+                            <div className="mb-1 flex items-center gap-1.5 text-xs text-text-muted">
+                              <span
+                                aria-hidden="true"
+                                className="inline-block h-3 w-5 rounded-tl-[8px] border-l-2 border-t-2 border-border"
+                              />
+                              <span className="font-semibold text-text">
+                                {repliedParent.author.username}
+                              </span>
+                              <span className="truncate">{repliedParent.content}</span>
+                            </div>
+                          )}
+
+                          {(!isCollapsed || density === 'compact') && (
+                            <div className="flex flex-wrap items-baseline gap-2">
+                              <span className="text-sm font-semibold text-text">
+                                {message.author.username}
+                              </span>
+                              {message.author.isBot && <Badge variant="teal">Bot</Badge>}
+                              {density !== 'compact' && (
+                                <time
+                                  dateTime={message.createdAt}
+                                  className="text-[11px] text-text-muted"
+                                >
+                                  {new Date(message.createdAt).toLocaleTimeString([], {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}
+                                </time>
+                              )}
+                              {message.editedAt && (
+                                <span className="text-[11px] text-text-muted">(edited)</span>
+                              )}
+                            </div>
+                          )}
+
+                          {isEditing ? (
+                            <form
+                              onSubmit={(e) => void handleEditSubmit(e, message.id)}
+                              className="mt-1 space-y-2"
+                            >
+                              <input
+                                type="text"
+                                value={editDraft}
+                                onChange={(e) => setEditDraft(e.target.value)}
+                                autoFocus
+                                className="w-full rounded-[10px] border border-accent bg-bg px-3 py-1.5 text-[15px] text-text outline-none"
+                              />
+                              <div className="flex gap-2">
+                                <Button type="submit" size="sm">
+                                  Save
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    setEditingId(null);
+                                    setEditDraft('');
+                                  }}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            </form>
+                          ) : (
+                            <>
+                              <p className="break-words text-text leading-relaxed">
+                                {message.content}
+                              </p>
+
+                              {(attachmentsByMessage.get(message.id) ?? []).map((att) =>
+                                att.contentType.startsWith('image/') ? (
+                                  <a
+                                    key={att.id}
+                                    href={att.downloadUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="mt-2 inline-block overflow-hidden rounded-[12px] border border-border"
                                   >
-                                    <span>{emoji}</span>
-                                    <span>{users.size}</span>
-                                  </button>
-                                );
-                              },
+                                    <img
+                                      src={att.downloadUrl}
+                                      alt={att.filename}
+                                      className="max-h-64 max-w-sm object-contain"
+                                    />
+                                  </a>
+                                ) : (
+                                  <a
+                                    key={att.id}
+                                    href={att.downloadUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="mt-2 inline-flex items-center gap-2 rounded-[10px] border border-border bg-surface-1 px-3 py-1.5 text-xs text-accent-2 hover:underline"
+                                  >
+                                    <span>{att.filename}</span>
+                                    <span className="text-text-muted">
+                                      ({Math.ceil(att.sizeBytes / 1024)} KB)
+                                    </span>
+                                  </a>
+                                ),
+                              )}
+
+                              {reactionEntries.length > 0 && (
+                                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                  {reactionEntries.map(([emoji, users]) => {
+                                    const reacted = users.has(currentUserId);
+                                    return (
+                                      <button
+                                        key={emoji}
+                                        type="button"
+                                        onClick={() => void handleToggleReaction(message.id, emoji)}
+                                        className={cn(
+                                          'inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition',
+                                          reacted
+                                            ? 'border-accent bg-accent-soft text-accent'
+                                            : 'border-border bg-surface-1 text-text-muted hover:text-text',
+                                        )}
+                                      >
+                                        <span>{emoji}</span>
+                                        <span>{users.size}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
+
+                        {/* Hover toolbar — only real working actions */}
+                        {!isEditing && (
+                          <div className="absolute -top-3 right-3 hidden items-center gap-0.5 rounded-[10px] border border-border bg-surface-1 p-0.5 shadow-soft group-hover:flex">
+                            {QUICK_EMOJIS.map((emoji) => (
+                              <button
+                                key={emoji}
+                                type="button"
+                                title={`React ${emoji}`}
+                                onClick={() => void handleToggleReaction(message.id, emoji)}
+                                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-sm hover:bg-surface-hover"
+                              >
+                                {emoji}
+                              </button>
+                            ))}
+                            <IconButton
+                              size="sm"
+                              label="Reply"
+                              onClick={() => setReplyTarget(message)}
+                            >
+                              <Reply className="h-3.5 w-3.5" />
+                            </IconButton>
+                            {isOwn && (
+                              <IconButton
+                                size="sm"
+                                label="Edit message"
+                                onClick={() => {
+                                  setEditingId(message.id);
+                                  setEditDraft(message.content);
+                                }}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </IconButton>
+                            )}
+                            {canDelete && (
+                              <IconButton
+                                size="sm"
+                                danger
+                                label="Delete message"
+                                onClick={() => void handleDelete(message.id)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </IconButton>
                             )}
                           </div>
                         )}
-                      </>
-                    )}
-                  </div>
+                      </article>
+                    </ContextMenuTrigger>
 
-                  {!isEditing && (
-                    <div className="hidden shrink-0 items-center gap-1 group-hover:flex">
-                      {QUICK_EMOJIS.map((emoji) => (
-                        <button
-                          key={emoji}
-                          type="button"
-                          onClick={() => void handleToggleReaction(message.id, emoji)}
-                          title={`React ${emoji}`}
-                          className="cursor-pointer rounded bg-[#2b2d31] px-1 py-0.5 text-xs hover:bg-[#404249]"
-                        >
-                          {emoji}
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => setReplyTarget(message)}
-                        className="cursor-pointer rounded bg-[#2b2d31] px-2 py-0.5 text-[11px] text-[#dbdee1] hover:bg-[#404249]"
+                    <ContextMenuContent>
+                      <ContextMenuItem
+                        onSelect={() => void handleToggleReaction(message.id, '👍')}
                       >
+                        <SmilePlus className="h-4 w-4 text-text-muted" />
+                        React 👍
+                      </ContextMenuItem>
+                      <ContextMenuItem onSelect={() => setReplyTarget(message)}>
+                        <Reply className="h-4 w-4 text-text-muted" />
                         Reply
-                      </button>
-                      {isAuthor && (
-                        <button
-                          type="button"
-                          onClick={() => {
+                      </ContextMenuItem>
+                      {isOwn && (
+                        <ContextMenuItem
+                          onSelect={() => {
                             setEditingId(message.id);
                             setEditDraft(message.content);
                           }}
-                          className="cursor-pointer rounded bg-[#2b2d31] px-2 py-0.5 text-[11px] text-[#dbdee1] hover:bg-[#404249]"
                         >
+                          <Pencil className="h-4 w-4 text-text-muted" />
                           Edit
-                        </button>
+                        </ContextMenuItem>
                       )}
                       {canDelete && (
-                        <button
-                          type="button"
-                          onClick={() => void handleDelete(message.id)}
-                          className="cursor-pointer rounded bg-[#2b2d31] px-2 py-0.5 text-[11px] text-[#f27477] hover:bg-[#da373c] hover:text-white"
-                        >
-                          Delete
-                        </button>
+                        <>
+                          <ContextMenuSeparator />
+                          <ContextMenuItem danger onSelect={() => void handleDelete(message.id)}>
+                            <Trash2 className="h-4 w-4" />
+                            Delete
+                          </ContextMenuItem>
+                        </>
                       )}
-                    </div>
-                  )}
-                </li>
+                    </ContextMenuContent>
+                  </ContextMenu>
+                </div>
               );
             })}
-          </ul>
+          </div>
         )}
       </div>
 
-      <form onSubmit={(e) => void handleSend(e)} className="shrink-0 px-4 pb-2 pt-2">
+      {/* Auto-growing composer (no dead emoji picker button) */}
+      <form onSubmit={handleFormSubmit} className="shrink-0 px-3 md:px-5 pb-3 pt-1">
         {replyTarget && (
-          <div className="mb-1.5 flex items-center justify-between rounded-t bg-[#2b2d31] px-3 py-1 text-xs text-[#b5bac1]">
+          <div className="mb-1.5 flex items-center justify-between rounded-[10px] border border-border bg-surface-1 px-3 py-1.5 text-xs text-text-muted">
             <span className="truncate">
-              Replying to <strong className="text-[#f2f3f5]">{replyTarget.author.username}</strong>:{' '}
+              Replying to <strong className="text-text">{replyTarget.author.username}</strong>:{' '}
               {replyTarget.content}
             </span>
-            <button
-              type="button"
-              onClick={() => setReplyTarget(null)}
-              className="ml-2 cursor-pointer text-[#949ba4] hover:text-white"
-            >
-              ×
-            </button>
+            <IconButton size="sm" label="Cancel reply" onClick={() => setReplyTarget(null)}>
+              <X className="h-3.5 w-3.5" />
+            </IconButton>
           </div>
         )}
-        <div className="flex items-center gap-2 rounded-lg bg-[#383a40] px-3 py-2">
+
+        <div className="flex items-end gap-2 rounded-[14px] border border-border bg-surface-1 px-2.5 py-2 shadow-soft focus-within:border-accent">
           <input
             ref={fileInputRef}
             type="file"
@@ -713,46 +799,48 @@ export default function MessagePane({ channel, myRole, currentUserId }: MessageP
             className="hidden"
             onChange={(e) => void handleFileChange(e.target.files?.[0])}
           />
-          <button
-            type="button"
+          <IconButton
+            size="sm"
+            label="Upload attachment"
             disabled={isUploading}
             onClick={() => fileInputRef.current?.click()}
-            title="Upload file (max 10 MB)"
-            aria-label="Upload file"
-            className="cursor-pointer rounded bg-[#2b2d31] px-2 py-1 text-xs font-medium text-[#dbdee1] hover:bg-[#404249] disabled:opacity-50"
           >
-            {isUploading ? '…' : '+'}
-          </button>
+            <ImagePlus className="h-4 w-4" />
+          </IconButton>
+
           <button
             type="button"
             onClick={() => setShowGifPicker(true)}
-            title="Send a GIF"
-            className="cursor-pointer rounded bg-[#2b2d31] px-2 py-1 text-[10px] font-bold text-[#dbdee1] hover:bg-[#404249]"
+            className="h-7 cursor-pointer rounded-[8px] px-2 font-mono text-[11px] font-semibold text-text-muted transition hover:bg-surface-hover hover:text-text"
           >
             GIF
           </button>
-          <input
-            type="text"
+
+          <textarea
+            ref={composerRef}
+            rows={1}
             value={draft}
+            onKeyDown={handleComposerKeyDown}
             onChange={(e) => {
               setDraft(e.target.value);
-              if (e.target.value.trim().length > 0) {
-                emitTypingIfNeeded();
-              }
+              if (e.target.value.trim().length > 0) emitTypingIfNeeded();
             }}
             placeholder={`Message #${channel.name}`}
             aria-label={`Message #${channel.name}`}
-            className="flex-1 bg-transparent text-sm text-[#f2f3f5] placeholder-[#80848e] outline-none"
+            className="max-h-40 flex-1 resize-none bg-transparent py-1 text-[15px] text-text placeholder:text-text-muted outline-none"
           />
-          <button
+
+          <Button
             type="submit"
+            size="sm"
             disabled={isSending || draft.trim().length === 0}
-            className="cursor-pointer rounded-md bg-[#5865f2] px-3 py-1 text-xs font-medium text-white transition hover:bg-[#4752c4] disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-8 rounded-[10px] px-3"
           >
-            {isSending ? 'Sending…' : 'Send'}
-          </button>
+            <SendHorizontal className="h-4 w-4" />
+          </Button>
         </div>
-        <p className="mt-1 h-4 px-1 text-[11px] text-[#949ba4]" aria-live="polite">
+
+        <p className="mt-1 h-4 px-1 text-[11px] text-text-muted" aria-live="polite">
           {typingLabel}
         </p>
       </form>

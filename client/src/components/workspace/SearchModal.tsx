@@ -3,7 +3,7 @@
 // Renders plain text snippets safely (never dangerouslySetInnerHTML).
 
 import { useState, type FormEvent } from 'react';
-import type { SearchResultItem } from '@discord/shared';
+import type { SearchResultItem } from '@echosphere/shared';
 import { searchMessagesApi } from '../../lib/v6Api';
 
 interface SearchModalProps {

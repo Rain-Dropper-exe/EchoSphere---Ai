@@ -5,7 +5,7 @@
 import {
   MAX_UPLOAD_BYTES,
   PresignUploadRequestSchema,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { describe, expect, it } from 'vitest';
 import { parseMentions, parseSlashCommand } from '../lib/mentions.js';
 import {

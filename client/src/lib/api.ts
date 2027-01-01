@@ -1,7 +1,7 @@
 // client/src/lib/api.ts
 // Centralized HTTP client wrapping the browser fetch API for all /api/v1 requests.
 // Attaches the in-memory Bearer token, sends cookies on auth routes, validates responses with
-// @discord/shared Zod schemas, and performs single-flight 401 refresh-and-retry.
+// @echosphere/shared Zod schemas, and performs single-flight 401 refresh-and-retry.
 
 import {
   AuthResponseSchema,
@@ -13,7 +13,7 @@ import {
   type MeResponse,
   type OAuthProviders,
   type RegisterRequest,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { useAuthStore } from '../stores/authStore';
 
 // Empty string in dev lets Vite's proxy forward /api, /health, and /ready as same-origin requests.

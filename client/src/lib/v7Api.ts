@@ -5,7 +5,7 @@ import {
   UserStatusResponseSchema,
   type UpdateStatusRequest,
   type UserStatusResponse,
-} from '@discord/shared';
+} from '@echosphere/shared';
 import { ApiError, apiFetch, parseErrorResponse } from './api';
 
 export async function updateMyStatusApi(
