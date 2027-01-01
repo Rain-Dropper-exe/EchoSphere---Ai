@@ -61,6 +61,7 @@ interface ContextSidebarProps {
   onOpenAddFriend: () => void;
   onOpenInvites: () => void;
   onOpenSpaceSettings: (tab?: string) => void;
+  onOpenUserSettings: () => void;
   onOpenStatus: () => void;
   onLogout: () => Promise<void>;
 }
@@ -81,6 +82,7 @@ export default function ContextSidebar({
   onOpenAddFriend,
   onOpenInvites,
   onOpenSpaceSettings,
+  onOpenUserSettings,
   onOpenStatus,
   onLogout,
 }: ContextSidebarProps) {
@@ -444,9 +446,14 @@ export default function ContextSidebar({
           </div>
         </button>
 
-        <IconButton size="sm" label="Sign out" onClick={() => void onLogout()}>
-          <LogOut className="h-4 w-4" />
-        </IconButton>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <IconButton size="sm" label="Account settings" onClick={onOpenUserSettings}>
+            <Settings className="h-4 w-4" />
+          </IconButton>
+          <IconButton size="sm" label="Sign out" onClick={() => void onLogout()}>
+            <LogOut className="h-4 w-4" />
+          </IconButton>
+        </div>
       </footer>
     </aside>
   );

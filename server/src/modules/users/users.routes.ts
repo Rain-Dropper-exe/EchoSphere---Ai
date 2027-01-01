@@ -11,6 +11,7 @@ import { Router } from 'express';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
+import { getPublicProfileCard } from '../account/account.service.js';
 import { getUserPublicById } from '../auth/auth.service.js';
 
 const HTTP_BAD_REQUEST = 400;
@@ -23,6 +24,15 @@ usersRouter.get('/me', requireAuth, async (req, res, next) => {
     const user = await getUserPublicById(userId);
     const body: MeResponse = { user };
     res.json(body);
+  } catch (err) {
+    next(err);
+  }
+});
+
+usersRouter.get('/:userId/profile', requireAuth, async (req, res, next) => {
+  try {
+    const profile = await getPublicProfileCard(req.authUser!.id, req.params.userId!);
+    res.json({ profile });
   } catch (err) {
     next(err);
   }

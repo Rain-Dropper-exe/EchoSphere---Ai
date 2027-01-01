@@ -15,6 +15,7 @@ import { pinoHttp } from 'pino-http';
 import { env } from './lib/env.js';
 import { logger } from './lib/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { accountRouter } from './modules/account/account.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { configurePassport, passport } from './modules/auth/passport.js';
 import { serverBotsRouter } from './modules/bots/bots.routes.js';
@@ -67,6 +68,7 @@ export function createApp(): express.Express {
 
   // Versioned public API routes live under /api/v1.
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/account', accountRouter);
   app.use('/api/v1/users', usersRouter);
   app.use('/api/v1/servers', serversRouter);
   app.use('/api/v1/servers/:serverId/channels', serverChannelsRouter);

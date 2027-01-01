@@ -5,6 +5,8 @@
 import {
   LoginRequestSchema,
   RegisterRequestSchema,
+  VerifyTwoFactorLoginRequestSchema,
+  type LoginChallengeResponse,
   type OAuthProviders,
   type UserPublic,
 } from '@echosphere/shared';
@@ -16,7 +18,13 @@ import {
   setRefreshCookie,
 } from '../../lib/tokens.js';
 import { AppError } from '../../middleware/errorHandler.js';
+import { prisma } from '../../lib/prisma.js';
 import {
+  createTwoFactorChallenge,
+  verifyTwoFactorChallenge,
+} from '../account/account.service.js';
+import {
+  getUserPublicById,
   issueSessionForUser,
   loginUser,
   logoutSession,
@@ -70,6 +78,40 @@ export async function loginController(
     }
 
     const session = await loginUser(parsed.data);
+
+    // P2: if the user has TOTP 2FA enabled, hold session creation and issue a 5m challenge.
+    const userRow = await prisma.user.findUnique({
+      where: { id: session.auth.user.id },
+      select: { totpEnabled: true },
+    });
+    if (userRow?.totpEnabled) {
+      const challengeToken = await createTwoFactorChallenge(session.auth.user.id);
+      const challenge: LoginChallengeResponse = { requires2FA: true, challengeToken };
+      res.json(challenge);
+      return;
+    }
+
+    setRefreshCookie(res, session.refreshTokenRaw);
+    res.json(session.auth);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function verifyTwoFactorLoginController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const parsed = VerifyTwoFactorLoginRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      next(new AppError(HTTP_BAD_REQUEST, 'VALIDATION_ERROR', 'Challenge token and code required'));
+      return;
+    }
+    const userId = await verifyTwoFactorChallenge(parsed.data.challengeToken, parsed.data.code);
+    const user = await getUserPublicById(userId);
+    const session = await issueSessionForUser(user);
     setRefreshCookie(res, session.refreshTokenRaw);
     res.json(session.auth);
   } catch (err) {

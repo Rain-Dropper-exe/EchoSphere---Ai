@@ -65,6 +65,7 @@ interface SpaceTabsHeaderProps {
   onTogglePeople: () => void;
   onToggleSplit: () => void;
   onOpenStatus: () => void;
+  onOpenUserSettings: () => void;
   onOpenSpaceSettings: () => void;
   onLogout: () => Promise<void>;
 }
@@ -90,6 +91,7 @@ export default function SpaceTabsHeader({
   onTogglePeople,
   onToggleSplit,
   onOpenStatus,
+  onOpenUserSettings,
   onOpenSpaceSettings,
   onLogout,
 }: SpaceTabsHeaderProps) {
@@ -330,6 +332,10 @@ export default function SpaceTabsHeader({
             <DropdownMenuItem onSelect={onOpenStatus} className="rounded-[10px]">
               <Sparkles className="h-4 w-4 text-accent" />
               Set custom status
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onOpenUserSettings} className="rounded-[10px]">
+              <Settings className="h-4 w-4 text-text-muted" />
+              Account &amp; Profile settings
             </DropdownMenuItem>
             {activeSpace && !isHomeRoute && (
               <DropdownMenuItem onSelect={onOpenSpaceSettings} className="rounded-[10px]">

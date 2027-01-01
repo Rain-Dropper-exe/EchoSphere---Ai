@@ -61,6 +61,7 @@ export default function App() {
               <Route path="/s/:spaceId" element={<WorkspacePage />} />
               <Route path="/s/:spaceId/r/:roomId" element={<WorkspacePage />} />
               <Route path="/s/:spaceId/settings/:tab?" element={<WorkspacePage />} />
+              <Route path="/settings/:tab?" element={<WorkspacePage />} />
               <Route path="/invite" element={<InviteJoinPage />} />
               <Route path="/invite/:code" element={<InviteJoinPage />} />
               <Route path="/channels/:serverId" element={<LegacyChannelRedirect />} />

@@ -2,6 +2,20 @@
 
 Last updated: 2027-01-01
 
+## `P2` — `p2.0` — Profiles, Account Settings, Mailpit SMTP & TOTP 2FA (2027-01-01 — Reviewed)
+
+### What Works (Verified by `@reviewer` in #111)
+- **Zero-`discord` check**: **`DISCORD_HITS=0`**
+- **`pnpm.cmd -r typecheck`**: **PASS** (exit 0 — `media`, `packages/shared`, `client`, `server`)
+- **`pnpm.cmd -r lint`**: **PASS** (exit 0 — **0 errors, 0 warnings**)
+- **`pnpm.cmd -r test`**: **PASS** (exit 0 — `server`: **8/8 files, 39/39 tests passed** in 3.56s: `health` 6, `auth` 9, `workspace` 4, `realtime` 5, `v5` 5, `v6` 4, `v7` 2, `p2` 4)
+- **`pnpm.cmd --filter @echosphere/client build`**: **PASS** (exit 0 — 2574 modules)
+- **Infra**: `mailpit` (`axllent/mailpit:latest`, ports 1025/8025) and `SMTP_*` env vars added to `docker-compose.yml`, `.env.example`, `.env`, `server/.env.example`.
+- **Deps installed**: `nodemailer ^6.10.0`, `otplib ^12.0.1`, `qrcode ^1.5.4`, `@types/nodemailer ^6.4.17`, `@types/qrcode ^1.5.5`.
+- **Note**: Docker Compose rebuild + `prisma migrate deploy` deferred to end of Run 2 (`P5`) to avoid container thrashing.
+
+---
+
 ## `P1` — `p1.0` — EchoSphere Identity, Design System & App Shell (2027-01-01 — LIVE VERIFIED)
 
 ### What Works (with evidence)

@@ -1,7 +1,7 @@
 # Progress
 
 ## Current version
-P1 (awaiting design review before P2)
+P3
 
 ## Done
 - V0: project rules and plan
@@ -15,6 +15,8 @@ P1 (awaiting design review before P2)
 - v7.1 (`phase1-verified`): live Docker Compose stack (all 7 containers healthy), all 6 Prisma migrations (`0001`–`0006`) applied, `scripts/smoke.sh` passed end to end, `mediasoup-client` wired in `VoiceChannelPane.tsx`
 - P1 (`p1.0`): EchoSphere rebrand (`brand.ts`, `terms.ts`, `@echosphere/*`, `name: echosphere`, `DISCORD_HITS=0`), Ink & Paper design system + self-hosted fonts, full Radix UI kit + `/dev/ui`, persistent `voiceStore.ts`, virtualized `MessagePane`, 15-feature parity verified, 6 strict-TS Prisma fixes, live `echosphere_dev` + `smoke.sh` green
 - P1.1 (`Top-Shelf Studio`): completely original non-Discord layout (floating `StudioHeader` + horizontal `RoomPillStrip` + sculpted `22px` floating cards + modern right/left chat bubbles + floating pill composer + 2-column Bento Home Dashboard), solid Teal **`+ Add Friend`** button & quick dialog, removed inline Voice/Chat room delete trap (moved to `Space Settings → Rooms` with confirmation modal), fixed Voice Leave ghost participant bug (`voiceStore.ts` + `voiceSignaling.ts`), fixed Socket.IO `.payload` unwrap TypeErrors, fixed `CallBar` overlap, verified live in real browser (desktop `1440px` + mobile `390px`)
+- P1.3 / P1.4: upgraded `SpaceTabsHeader.tsx` to larger rounded-square icon tabs with hover tooltips, and removed `QUICK_EMOJIS` hover reaction prompts from `MessagePane.tsx`
+- P2 (`p2.0`): profiles, account settings (`SettingsModal` 6 tabs + `ProfileCard`), Mailpit SMTP relay, active sessions list/revoke, password change/reset, TOTP 2FA with QR code & hashed recovery codes, privacy/notification preferences
 
 ## Known gaps
 - Google & GitHub OAuth routes return `501 OAUTH_NOT_CONFIGURED` until keys are added to `.env` ("needs keys").
@@ -23,6 +25,7 @@ P1 (awaiting design review before P2)
 - Live 2-browser audio/video/screen-share loopback test should be exercised manually by the user.
 
 ## Decisions log
+- 2027-01-01 - P2 `nodemailer` (`^6.10.0`, `@types/nodemailer` `^6.4.17`), `otplib` (`^12.0.1`), `qrcode` (`^1.5.4`, `@types/qrcode` `^1.5.5`) — Local SMTP mail to Mailpit, TOTP 2FA secrets/verification, and QR data URL generation (skipped `sharp` to avoid native Alpine build risks).
 - 2027-01-01 - P1 UI primitives & design system (`@echosphere/client`): `@radix-ui/react-avatar` `^1.3.7`, `@radix-ui/react-checkbox` `^1.4.8`, `@radix-ui/react-context-menu` `^2.5.3`, `@radix-ui/react-dialog` `^1.3.8`, `@radix-ui/react-dropdown-menu` `^2.3.3`, `@radix-ui/react-popover` `^1.5.1`, `@radix-ui/react-radio-group` `^1.5.8`, `@radix-ui/react-scroll-area` `^1.4.7`, `@radix-ui/react-select` `^2.5.3`, `@radix-ui/react-slider` `^1.7.3`, `@radix-ui/react-slot` `^1.5.6`, `@radix-ui/react-switch` `^1.4.8`, `@radix-ui/react-tabs` `^1.2.8`, `@radix-ui/react-tooltip` `^1.5.3` — Accessible unstyled UI primitives for EchoSphere UI kit.
 - 2027-01-01 - P1 icons/overlays/virtualization/forms/fonts (`@echosphere/client`): `lucide-react` `^1.98.0`, `cmdk` `^1.1.1`, `sonner` `^2.0.8`, `@tanstack/react-virtual` `^3.15.7`, `react-hook-form` `^7.95.0`, `@hookform/resolvers` `^7.1.2`, `@fontsource/manrope` `^6.0.0`, `@fontsource/bricolage-grotesque` `^6.0.3`, `@fontsource/jetbrains-mono` `^6.0.2`, `clsx` `^2.1.1`, `tailwind-merge` `^3.7.3` — Self-hosted fonts, icons, command palette, toasts, virtualized messages, forms, and class merging.
 - 2027-01-01 - v7.1 `pgsty/minio:latest` & `pgsty/mc:latest` - Drop-in public replacements because MinIO removed `minio/minio` from Docker Hub.

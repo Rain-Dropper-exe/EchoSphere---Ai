@@ -86,6 +86,21 @@ services:
     networks:
       - app_network
 
+  # P2 local email capture: catches verification/password-reset SMTP mail without real delivery.
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - '${SMTP_PORT:-1025}:1025'
+      - '${MAILPIT_UI_PORT:-8025}:8025'
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app_network
+
   server:
     # build: builds a custom container image from the repo root (context: .) using our Dockerfile.
     build:
@@ -123,6 +138,10 @@ services:
       # V7: internal mediasoup SFU signaling endpoint + shared secret.
       MEDIA_SERVICE_URL: ${MEDIA_SERVICE_URL:-http://media:4000}
       MEDIA_INTERNAL_SECRET: ${MEDIA_INTERNAL_SECRET:-change_me_media_internal_secret_dev}
+      # P2: local SMTP relay (Mailpit).
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_FROM: ${SMTP_FROM:-noreply@echosphere.local}
     ports:
       - '${SERVER_PORT:-3001}:3001'
     # depends_on + condition: service_healthy waits until Postgres and Redis pass their healthchecks.
@@ -236,6 +255,10 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin123}
       S3_BUCKET: ${S3_BUCKET:-echosphere-uploads}
       S3_REGION: ${S3_REGION:-us-east-1}
+      # P2: local SMTP relay (Mailpit) for BullMQ email jobs.
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_FROM: ${SMTP_FROM:-noreply@echosphere.local}
     depends_on:
       postgres:
         condition: service_healthy

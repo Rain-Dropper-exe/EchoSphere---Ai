@@ -6,10 +6,12 @@
 import {
   AuthResponseSchema,
   ErrorResponseSchema,
+  LoginResultSchema,
   MeResponseSchema,
   OAuthProvidersSchema,
   type AuthResponse,
   type LoginRequest,
+  type LoginResult,
   type MeResponse,
   type OAuthProviders,
   type RegisterRequest,
@@ -153,7 +155,7 @@ export async function registerApi(payload: RegisterRequest): Promise<AuthRespons
   return parsed.data;
 }
 
-export async function loginApi(payload: LoginRequest): Promise<AuthResponse> {
+export async function loginApi(payload: LoginRequest): Promise<LoginResult> {
   const response = await apiFetch('/api/v1/auth/login', {
     method: 'POST',
     body: JSON.stringify(payload),
@@ -165,7 +167,7 @@ export async function loginApi(payload: LoginRequest): Promise<AuthResponse> {
   }
 
   const json: unknown = await response.json();
-  const parsed = AuthResponseSchema.safeParse(json);
+  const parsed = LoginResultSchema.safeParse(json);
   if (!parsed.success) {
     throw new ApiError(500, 'INVALID_RESPONSE', 'Server returned an unexpected auth payload.');
   }

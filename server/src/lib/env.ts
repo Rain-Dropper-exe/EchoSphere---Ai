@@ -63,6 +63,11 @@ const envSchema = z.object({
   // V7: Standalone mediasoup SFU service connection settings.
   MEDIA_SERVICE_URL: z.string().url().default('http://localhost:4000'),
   MEDIA_INTERNAL_SECRET: z.string().min(16).default('dev_internal_media_secret_change_me'),
+
+  // P2: SMTP email settings (Mailpit captures all emails locally on port 1025/8025).
+  SMTP_HOST: z.string().default('localhost'),
+  SMTP_PORT: z.coerce.number().int().positive().default(1025),
+  SMTP_FROM: z.string().default('noreply@echosphere.local'),
 });
 
 const parsed = envSchema.safeParse(process.env);

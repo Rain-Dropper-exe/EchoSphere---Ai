@@ -56,6 +56,7 @@ interface RoomTreeProps {
   onDeleteRoom: (roomId: string) => Promise<void>;
   onOpenInvites: () => void;
   onOpenSpaceSettings: () => void;
+  onOpenUserSettings?: () => void;
   onOpenStatus: () => void;
   onDeleteSpace: () => Promise<void>;
   onLeaveSpace: () => Promise<void>;
@@ -75,6 +76,7 @@ export default function RoomTree({
   onDeleteRoom,
   onOpenInvites,
   onOpenSpaceSettings,
+  onOpenUserSettings = () => undefined,
   onOpenStatus,
   onDeleteSpace,
   onLeaveSpace,
@@ -439,9 +441,14 @@ export default function RoomTree({
           </div>
         </button>
 
-        <IconButton size="sm" label="Sign out" onClick={() => void onLogout()}>
-          <LogOut className="h-4 w-4" />
-        </IconButton>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <IconButton size="sm" label="Settings" onClick={onOpenUserSettings}>
+            <Settings className="h-4 w-4" />
+          </IconButton>
+          <IconButton size="sm" label="Sign out" onClick={() => void onLogout()}>
+            <LogOut className="h-4 w-4" />
+          </IconButton>
+        </div>
       </footer>
     </aside>
   );

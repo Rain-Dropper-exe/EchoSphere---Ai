@@ -34,6 +34,7 @@ import MemberList from '../components/workspace/MemberList';
 import MessagePane from '../components/workspace/MessagePane';
 import NotificationsModal from '../components/workspace/NotificationsModal';
 import SearchModal from '../components/workspace/SearchModal';
+import SettingsModal from '../components/settings/SettingsModal';
 import SpaceSettingsModal from '../components/workspace/SpaceSettingsModal';
 import StatusModal from '../components/workspace/StatusModal';
 import VoiceChannelPane from '../components/workspace/VoiceChannelPane';
@@ -77,7 +78,8 @@ export default function WorkspacePage() {
 
   const isHomeRoute = location.pathname.startsWith('/home');
   const isDmRoute = location.pathname.startsWith('/home/dm/');
-  const isSettingsRoute = location.pathname.includes('/settings');
+  const isSettingsRoute = location.pathname.includes('/s/') && location.pathname.includes('/settings');
+  const isUserSettingsRoute = location.pathname.startsWith('/settings');
 
   const [spaces, setSpaces] = useState<ServerSummary[]>([]);
   const [rooms, setRooms] = useState<ChannelPublic[]>([]);
@@ -459,6 +461,7 @@ export default function WorkspacePage() {
         onTogglePeople={() => setIsPeopleOpen((v) => !v)}
         onToggleSplit={handleToggleSplit}
         onOpenStatus={() => setShowStatus(true)}
+        onOpenUserSettings={() => navigate('/settings/profile')}
         onOpenSpaceSettings={() => {
           if (activeSpace) navigate(`/s/${activeSpace.id}/settings/rooms`);
         }}
@@ -489,6 +492,7 @@ export default function WorkspacePage() {
               onOpenSpaceSettings={(tab = 'rooms') => {
                 if (activeSpace) navigate(`/s/${activeSpace.id}/settings/${tab}`);
               }}
+              onOpenUserSettings={() => navigate('/settings/profile')}
               onOpenStatus={() => setShowStatus(true)}
               onLogout={handleLogout}
             />
@@ -800,6 +804,13 @@ export default function WorkspacePage() {
               navigate(`/home/dm/${result.channelId}`);
             }
           }}
+        />
+      )}
+
+      {isUserSettingsRoute && (
+        <SettingsModal
+          initialTab={routeSettingsTab ?? 'profile'}
+          onClose={() => navigate(-1)}
         />
       )}
 

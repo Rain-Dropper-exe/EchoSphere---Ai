@@ -40,6 +40,24 @@ model User {
   activityType String?
   activityText String?
 
+  // P2 profile, presence, verification, preferences, and TOTP 2FA fields.
+  displayName               String?
+  bio                       String?
+  pronouns                  String?
+  accentColor               String?
+  customStatusEmoji         String?
+  customStatusText          String?
+  customStatusExpiresAt     DateTime?
+  presencePref              String    @default("online")
+  emailVerifiedAt           DateTime?
+  totpSecret                String?
+  totpEnabled               Boolean   @default(false)
+  allowDmsFromNonFriends    Boolean   @default(true)
+  showActivityStatus        Boolean   @default(true)
+  desktopNotifications      Boolean   @default(true)
+  soundNotifications        Boolean   @default(true)
+  mentionEmailNotifications Boolean   @default(false)
+
   // Automatically stamped by PostgreSQL/Prisma when a new user row is inserted.
   createdAt DateTime @default(now())
 
@@ -58,6 +76,9 @@ model User {
   readStates         ReadState[]
   sentFriendships    Friendship[]    @relation("FriendshipRequester")
   receivedFriendships Friendship[]   @relation("FriendshipAddressee")
+  userSessions       UserSession[]
+  emailTokens        EmailToken[]
+  recoveryCodes      RecoveryCode[]
 }
 
 // Links an external OAuth provider account (e.g. Google or GitHub) to a local User.
@@ -321,6 +342,51 @@ model ReadState {
 
   @@id([userId, channelId])
   @@index([channelId])
+}
+
+// --- P2 Models: Active Sessions, Email Verification/Reset Tokens, 2FA Recovery Codes ---
+
+model UserSession {
+  id         String    @id
+  userId     String
+  tokenId    String    @unique
+  device     String
+  ip         String
+  lastUsedAt DateTime  @default(now())
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+}
+
+model EmailToken {
+  id        String    @id
+  userId    String
+  // "verify_email" | "change_email" | "reset_password"
+  purpose   String
+  tokenHash String    @unique
+  newEmail  String?
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+}
+
+model RecoveryCode {
+  id        String    @id
+  userId    String
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Invite {

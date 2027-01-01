@@ -34,4 +34,7 @@ export const redisKeys = {
 
   // V4 Typing indicator key (TTL: 5s).
   typing: (channelId: string, userId: string) => `typing:${channelId}:${userId}`,
+
+  // P2 2FA login challenge token (TTL: 5m). Value: userId waiting for TOTP verification.
+  twoFactorChallenge: (challengeId: string) => `2fa:challenge:${challengeId}`,
 } as const;

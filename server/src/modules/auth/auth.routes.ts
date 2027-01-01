@@ -12,6 +12,7 @@ import {
   providersController,
   refreshController,
   registerController,
+  verifyTwoFactorLoginController,
 } from './auth.controller.js';
 import { isGithubOAuthEnabled, isGoogleOAuthEnabled, passport } from './passport.js';
 
@@ -46,6 +47,7 @@ authRouter.post(
 
 authRouter.post('/refresh', refreshController);
 authRouter.post('/logout', logoutController);
+authRouter.post('/2fa/verify', verifyTwoFactorLoginController);
 authRouter.get('/providers', providersController);
 
 function ensureOAuthConfigured(enabled: boolean, providerName: string) {
