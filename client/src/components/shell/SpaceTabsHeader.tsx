@@ -37,6 +37,10 @@ import {
   DropdownMenuTrigger,
   IconButton,
   Kbd,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
   cn,
 } from '../../ui';
 
@@ -119,95 +123,116 @@ export default function SpaceTabsHeader({
           </IconButton>
         </div>
 
-        {/* Scrollable Chrome-style tabs strip */}
-        <nav
-          aria-label={TERMS.servers}
-          className="flex min-w-0 items-end gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {/* Pinned Home Tab */}
-          <button
-            type="button"
-            onClick={onGoHome}
-            aria-current={isHomeRoute ? 'page' : undefined}
-            className={cn(
-              'group relative flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-[12px] px-3 text-xs font-semibold transition duration-150',
-              isHomeRoute
-                ? 'border border-b-0 border-border bg-surface-1 text-text shadow-[0_-2px_10px_rgba(0,0,0,0.12)]'
-                : 'mb-0.5 rounded-[10px] text-text-muted hover:bg-surface-1/60 hover:text-text',
-            )}
+        {/* Scrollable Chrome-style icon tabs strip (hover shows full Space name) */}
+        <TooltipProvider delayDuration={150}>
+          <nav
+            aria-label={TERMS.servers}
+            className="flex min-w-0 items-end gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
-            {isHomeRoute && (
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-3 top-0 h-[2px] rounded-full bg-accent-2"
-              />
-            )}
-            <Home className={cn('h-3.5 w-3.5 shrink-0', isHomeRoute ? 'text-accent-2' : 'opacity-80')} />
-            <span>Home</span>
-          </button>
-
-          {/* Each Space as a prominent Chrome browser tab */}
-          {spaces.map((space) => {
-            const isActive = !isHomeRoute && space.id === activeSpace?.id;
-            return (
-              <button
-                key={space.id}
-                type="button"
-                onClick={() => onSelectSpace(space.id)}
-                aria-current={isActive ? 'page' : undefined}
-                title={space.name}
-                className={cn(
-                  'group relative flex h-9 max-w-[200px] min-w-[110px] shrink-0 cursor-pointer items-center gap-2 rounded-t-[12px] px-3 text-xs transition duration-150',
-                  isActive
-                    ? 'border border-b-0 border-border bg-surface-1 font-bold text-text shadow-[0_-2px_10px_rgba(0,0,0,0.14)]'
-                    : 'mb-0.5 rounded-[10px] border border-transparent font-medium text-text-muted hover:bg-surface-1/60 hover:text-text',
-                )}
-              >
-                {isActive && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-3 top-0 h-[2.5px] rounded-full bg-accent"
-                  />
-                )}
-                <span
+            {/* Pinned Home Tab */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={onGoHome}
+                  aria-label="Home"
+                  aria-current={isHomeRoute ? 'page' : undefined}
                   className={cn(
-                    'flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] font-display text-[10px] font-bold',
-                    isActive
-                      ? 'bg-accent text-accent-ink'
-                      : 'bg-surface-2 text-text group-hover:bg-accent-soft group-hover:text-accent',
+                    'group relative flex h-9 w-11 shrink-0 cursor-pointer items-center justify-center rounded-t-[12px] transition duration-150',
+                    isHomeRoute
+                      ? 'border border-b-0 border-border bg-surface-1 text-text shadow-[0_-2px_10px_rgba(0,0,0,0.12)]'
+                      : 'mb-0.5 rounded-[10px] text-text-muted hover:bg-surface-1/60 hover:text-text',
                   )}
                 >
-                  {space.name.slice(0, 2).toUpperCase()}
-                </span>
-                <span className="truncate font-display text-[13px]">{space.name}</span>
-              </button>
-            );
-          })}
+                  {isHomeRoute && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-2.5 top-0 h-[2px] rounded-full bg-accent-2"
+                    />
+                  )}
+                  <Home className={cn('h-4 w-4 shrink-0', isHomeRoute ? 'text-accent-2' : 'opacity-80')} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">Home — Friends &amp; DMs</TooltipContent>
+            </Tooltip>
 
-          {/* Chrome-style "+" New Tab button (Create Space / Join Invite) */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={`Add or join ${TERMS.server.toLowerCase()}`}
-                title={`New ${TERMS.server} tab`}
-                className="mb-1 ml-0.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-muted transition hover:bg-surface-1 hover:text-accent"
-              >
-                <Plus className="h-4 w-4" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-52 p-1.5">
-              <DropdownMenuItem onSelect={onOpenCreateSpace} className="rounded-[10px]">
-                <Plus className="h-4 w-4 text-accent" />
-                Create {TERMS.server}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={onOpenJoinInvite} className="rounded-[10px]">
-                <Compass className="h-4 w-4 text-accent-2" />
-                Join via Invite
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </nav>
+            {/* Each Space as a compact Chrome-style profile tab (pic or initials, tooltip on hover) */}
+            {spaces.map((space) => {
+              const isActive = !isHomeRoute && space.id === activeSpace?.id;
+              return (
+                <Tooltip key={space.id}>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={() => onSelectSpace(space.id)}
+                      aria-label={space.name}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={cn(
+                        'group relative flex h-9 w-11 shrink-0 cursor-pointer items-center justify-center rounded-t-[12px] transition duration-150',
+                        isActive
+                          ? 'border border-b-0 border-border bg-surface-1 shadow-[0_-2px_10px_rgba(0,0,0,0.14)]'
+                          : 'mb-0.5 rounded-[10px] border border-transparent hover:bg-surface-1/60',
+                      )}
+                    >
+                      {isActive && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-x-2.5 top-0 h-[2.5px] rounded-full bg-accent"
+                        />
+                      )}
+                      {space.iconUrl ? (
+                        <img
+                          src={space.iconUrl}
+                          alt={space.name}
+                          className={cn(
+                            'h-6 w-6 rounded-[7px] object-cover transition',
+                            isActive ? 'ring-2 ring-accent/60' : 'opacity-85 group-hover:opacity-100',
+                          )}
+                        />
+                      ) : (
+                        <span
+                          className={cn(
+                            'flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] font-display text-[10px] font-bold transition',
+                            isActive
+                              ? 'bg-accent text-accent-ink'
+                              : 'bg-surface-2 text-text group-hover:bg-accent-soft group-hover:text-accent',
+                          )}
+                        >
+                          {space.name.slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">{space.name}</TooltipContent>
+                </Tooltip>
+              );
+            })}
+
+            {/* Chrome-style "+" New Tab button (Create Space / Join Invite) */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`Add or join ${TERMS.server.toLowerCase()}`}
+                  title={`New ${TERMS.server} tab`}
+                  className="mb-1 ml-0.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-muted transition hover:bg-surface-1 hover:text-accent"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-52 p-1.5">
+                <DropdownMenuItem onSelect={onOpenCreateSpace} className="rounded-[10px]">
+                  <Plus className="h-4 w-4 text-accent" />
+                  Create {TERMS.server}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={onOpenJoinInvite} className="rounded-[10px]">
+                  <Compass className="h-4 w-4 text-accent-2" />
+                  Join via Invite
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </nav>
+        </TooltipProvider>
       </div>
 
       {/* Right: Search, Bold Teal Add Friend, Bell, Split, People, Theme, Account */}
