@@ -81,6 +81,8 @@ const channels = new Map<string, FakeChannel>();
 const messages = new Map<string, FakeMessage>();
 const invites = new Map<string, FakeInvite>();
 const botTokens = new Map<string, FakeBotToken>();
+const roles = new Map<string, { id: string; serverId: string; name: string; position: number; permissions: string; isEveryone: boolean }>();
+const memberRoles = new Map<string, { serverId: string; userId: string; roleId: string }>();
 
 const memberKey = (serverId: string, userId: string) => `${serverId}:${userId}`;
 
@@ -92,6 +94,8 @@ function resetDb(): void {
   messages.clear();
   invites.clear();
   botTokens.clear();
+  roles.clear();
+  memberRoles.clear();
 }
 
 function seedUser(id: string, username: string): string {
@@ -321,12 +325,36 @@ const fakePrisma = {
   },
   oAuthAccount: { findUnique: async () => null, create: async () => null },
   role: {
-    create: async ({ data }: { data: Record<string, unknown> }) => ({ ...data, createdAt: new Date() }),
-    findFirst: async () => null,
-    findMany: async () => [],
+    create: async ({ data }: { data: { id: string; serverId: string; name: string; position: number; permissions: string; isEveryone: boolean } }) => {
+      const r = { ...data, createdAt: new Date() };
+      roles.set(r.id, r);
+      return r;
+    },
+    findFirst: async ({ where }: { where: { serverId: string; name?: string; isEveryone?: boolean } }) => {
+      for (const r of roles.values()) {
+        if (r.serverId !== where.serverId) continue;
+        if (where.name !== undefined && r.name !== where.name) continue;
+        if (where.isEveryone !== undefined && r.isEveryone !== where.isEveryone) continue;
+        return r;
+      }
+      return null;
+    },
+    findMany: async ({ where }: { where: { serverId: string } }) =>
+      Array.from(roles.values()).filter((r) => r.serverId === where.serverId),
   },
   memberRole: {
-    findMany: async () => [],
+    findMany: async ({ where }: { where: { serverId: string; userId: string } }) =>
+      Array.from(memberRoles.values())
+        .filter((mr) => mr.serverId === where.serverId && mr.userId === where.userId)
+        .map((mr) => ({ ...mr, role: roles.get(mr.roleId)! })),
+    upsert: async ({ create }: { create: { serverId: string; userId: string; roleId: string } }) => {
+      memberRoles.set(`${create.serverId}:${create.userId}:${create.roleId}`, create);
+      return create;
+    },
+    deleteMany: async ({ where }: { where: { serverId: string; userId: string; roleId: string } }) => {
+      memberRoles.delete(`${where.serverId}:${where.userId}:${where.roleId}`);
+      return { count: 1 };
+    },
   },
   roomOverwrite: {
     findMany: async () => [],

@@ -5,6 +5,7 @@
 import {
   canManageRole,
   DEFAULT_EVERYONE_PERMISSIONS,
+  PERMISSIONS,
   type ChangeMemberRoleRequest,
   type CreateServerRequest,
   type ServerDetail,
@@ -238,6 +239,19 @@ export async function kickMember(
   });
 }
 
+const ADMIN_ROLE_PERMISSIONS: bigint =
+  PERMISSIONS.ManageRooms |
+  PERMISSIONS.ManageRoles |
+  PERMISSIONS.ManageMessages |
+  PERMISSIONS.CreateInvite |
+  PERMISSIONS.ManageNicknames |
+  PERMISSIONS.KickMembers |
+  PERMISSIONS.BanMembers |
+  PERMISSIONS.TimeoutMembers |
+  PERMISSIONS.ManageEmoji |
+  PERMISSIONS.ManageWebhooks |
+  PERMISSIONS.ViewAuditLog;
+
 export async function changeMemberRole(
   serverId: string,
   targetUserId: string,
@@ -257,6 +271,39 @@ export async function changeMemberRole(
   });
   if (server?.ownerId === targetUserId) {
     throw new AppError(HTTP_BAD_REQUEST, 'CANNOT_CHANGE_OWNER_ROLE', 'Cannot change the owner role');
+  }
+
+  // Keep Role/MemberRole rows as the single source of truth for computePermissions.
+  let adminRole = await prisma.role.findFirst({
+    where: { serverId, name: 'Admin', isEveryone: false },
+    select: { id: true },
+  });
+  if (input.role === 'ADMIN') {
+    if (!adminRole) {
+      adminRole = await prisma.role.create({
+        data: {
+          id: createId(),
+          serverId,
+          name: 'Admin',
+          position: 100,
+          permissions: String(ADMIN_ROLE_PERMISSIONS),
+          hoist: true,
+          isEveryone: false,
+        },
+        select: { id: true },
+      });
+    }
+    await prisma.memberRole.upsert({
+      where: {
+        serverId_userId_roleId: { serverId, userId: targetUserId, roleId: adminRole.id },
+      },
+      create: { serverId, userId: targetUserId, roleId: adminRole.id },
+      update: {},
+    });
+  } else if (adminRole) {
+    await prisma.memberRole.deleteMany({
+      where: { serverId, userId: targetUserId, roleId: adminRole.id },
+    });
   }
 
   const updated = await prisma.serverMember.update({

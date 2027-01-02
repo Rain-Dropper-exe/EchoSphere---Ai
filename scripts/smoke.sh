@@ -376,9 +376,37 @@ assert_eq "$CODE" "200" "POST /account/2fa/setup"
 assert_eq "$(json_get "$TMPDIR_SMOKE/p2_2fa.json" 'Boolean(d.secret && d.qrCodeDataUrl)')" "true" "2FA secret & QR returned"
 
 # ---------------------------------------------------------------------------
-# P3: Bidirectional Blocking & Privacy Enforcement
+# P3: Privacy Preferences Persistence (whoCanDm / whoCanFriend) & Blocking
 # ---------------------------------------------------------------------------
 step "P3: Privacy & Blocking"
+
+CODE="$(http_req PATCH "$API_URL/api/v1/account/preferences" "$TMPDIR_SMOKE/p3_prefs.json" \
+  -H "Authorization: Bearer $TOKEN_C" \
+  -H 'Content-Type: application/json' \
+  -d '{"whoCanDm":"nobody","whoCanFriend":"nobody"}')"
+assert_eq "$CODE" "200" "PATCH /account/preferences (whoCanDm/whoCanFriend = nobody)"
+assert_eq "$(json_get "$TMPDIR_SMOKE/p3_prefs.json" 'd.preferences.whoCanDm')" "nobody" "whoCanDm saved"
+assert_eq "$(json_get "$TMPDIR_SMOKE/p3_prefs.json" 'd.preferences.whoCanFriend')" "nobody" "whoCanFriend saved"
+
+CODE="$(http_req GET "$API_URL/api/v1/account/preferences" "$TMPDIR_SMOKE/p3_prefs_get.json" \
+  -H "Authorization: Bearer $TOKEN_C")"
+assert_eq "$CODE" "200" "GET /account/preferences"
+assert_eq "$(json_get "$TMPDIR_SMOKE/p3_prefs_get.json" 'd.preferences.whoCanDm')" "nobody" "whoCanDm persisted"
+assert_eq "$(json_get "$TMPDIR_SMOKE/p3_prefs_get.json" 'd.preferences.whoCanFriend')" "nobody" "whoCanFriend persisted"
+
+CODE="$(http_req POST "$API_URL/api/v1/dms" "$TMPDIR_SMOKE/p3_dm_priv.json" \
+  -H "Authorization: Bearer $TOKEN_A" \
+  -H 'Content-Type: application/json' \
+  -d "{\"recipientUserIds\":[\"$USER_C_ID\"]}")"
+assert_eq "$CODE" "403" "DM denied by whoCanDm=nobody"
+assert_eq "$(json_get "$TMPDIR_SMOKE/p3_dm_priv.json" 'd.error.code')" "PRIVACY_RESTRICTED" "DM privacy error code"
+
+CODE="$(http_req POST "$API_URL/api/v1/friends/requests" "$TMPDIR_SMOKE/p3_fr_priv.json" \
+  -H "Authorization: Bearer $TOKEN_A" \
+  -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$USER_C\"}")"
+assert_eq "$CODE" "403" "friend request denied by whoCanFriend=nobody"
+assert_eq "$(json_get "$TMPDIR_SMOKE/p3_fr_priv.json" 'd.error.code')" "PRIVACY_RESTRICTED" "friend privacy error code"
 
 CODE="$(http_req POST "$API_URL/api/v1/friends/block" "$TMPDIR_SMOKE/p3_block.json" \
   -H "Authorization: Bearer $TOKEN_C" \

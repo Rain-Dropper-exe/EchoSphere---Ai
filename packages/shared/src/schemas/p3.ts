@@ -8,7 +8,7 @@ export const GROUP_DM_MAX_MEMBERS = 10;
 export const WhoCanFriendSchema = z.enum(['everyone', 'friends_of_friends', 'nobody']);
 export type WhoCanFriend = z.infer<typeof WhoCanFriendSchema>;
 
-export const WhoCanDmSchema = z.enum(['everyone', 'shared_space', 'friends_only']);
+export const WhoCanDmSchema = z.enum(['everyone', 'shared_space', 'friends_only', 'nobody']);
 export type WhoCanDm = z.infer<typeof WhoCanDmSchema>;
 
 export const DmSettingsUpdateRequestSchema = z.object({

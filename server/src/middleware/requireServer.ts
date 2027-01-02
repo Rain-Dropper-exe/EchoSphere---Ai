@@ -6,7 +6,6 @@ import {
   computePermissions,
   DEFAULT_EVERYONE_PERMISSIONS,
   hasPerm,
-  PERMISSIONS,
   type PermissionOverwriteInput,
   type ServerRole,
 } from '@echosphere/shared';
@@ -16,21 +15,6 @@ import { AppError } from './errorHandler.js';
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
-
-// Legacy ADMIN enum baseline bits (explicitly excludes Administrator and ManageSpace
-// so room overwrites still apply and owner-only Space deletion stays protected).
-const LEGACY_ADMIN_PERMISSIONS: bigint =
-  PERMISSIONS.ManageRooms |
-  PERMISSIONS.ManageRoles |
-  PERMISSIONS.ManageMessages |
-  PERMISSIONS.CreateInvite |
-  PERMISSIONS.ManageNicknames |
-  PERMISSIONS.KickMembers |
-  PERMISSIONS.BanMembers |
-  PERMISSIONS.TimeoutMembers |
-  PERMISSIONS.ManageEmoji |
-  PERMISSIONS.ManageWebhooks |
-  PERMISSIONS.ViewAuditLog;
 
 export interface ServerMembershipContext {
   serverId: string;
@@ -87,7 +71,8 @@ export async function getMembershipOrThrow(
     select: { ownerId: true },
   });
 
-  const isOwner = server?.ownerId === userId || member.role === 'OWNER';
+  // Ownership derives strictly from Server.ownerId — never from ServerMember.role.
+  const isOwner = server?.ownerId === userId;
 
   return {
     serverId: member.serverId,
@@ -126,17 +111,10 @@ export async function computeMemberPermissions(
   const memberRoleIds = new Set(assignedRoles.map((mr) => mr.role.id));
   const rolePermissions: bigint[] = assignedRoles.map((mr) => parsePermissionBits(mr.role.permissions));
 
-  if (membership.role === 'ADMIN') {
-    rolePermissions.push(LEGACY_ADMIN_PERMISSIONS);
-  }
-
   let highestRolePosition = assignedRoles.reduce(
     (max, mr) => Math.max(max, mr.role.position),
     everyoneRole?.position ?? 0,
   );
-  if (membership.role === 'ADMIN') {
-    highestRolePosition = Math.max(highestRolePosition, 100);
-  }
   if (membership.isOwner) {
     highestRolePosition = Number.MAX_SAFE_INTEGER;
   }

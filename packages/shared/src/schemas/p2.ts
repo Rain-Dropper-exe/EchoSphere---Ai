@@ -3,6 +3,7 @@
 
 import { z } from 'zod';
 import { UserPublicSchema } from './auth.js';
+import { WhoCanDmSchema, WhoCanFriendSchema } from './p3.js';
 
 export const PresencePrefSchema = z.enum(['online', 'idle', 'dnd', 'invisible']);
 export type PresencePref = z.infer<typeof PresencePrefSchema>;
@@ -169,6 +170,8 @@ export const UserPreferencesSchema = z.object({
   desktopNotifications: z.boolean(),
   soundNotifications: z.boolean(),
   mentionEmailNotifications: z.boolean(),
+  whoCanDm: WhoCanDmSchema,
+  whoCanFriend: WhoCanFriendSchema,
 });
 export type UserPreferences = z.infer<typeof UserPreferencesSchema>;
 

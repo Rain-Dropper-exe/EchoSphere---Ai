@@ -468,4 +468,58 @@ describe('F2 computePermissions enforcement (custom roles & room overwrites)', (
       .send({ targetType: 'member', targetId: 'u_mem', allow: String(PERMISSIONS.ManageMessages), deny: '0' });
     expect(memOverwrite.status).toBe(403);
   });
+
+  it('ignores ServerMember.role=OWNER/ADMIN so it can never bypass ownerId or computePermissions', async () => {
+    // u_mod has legacy role='OWNER' in DB but is NOT server.ownerId and holds NO Role rows
+    members.set(mKey('srv_1', 'u_mod'), {
+      serverId: 'srv_1',
+      userId: 'u_mod',
+      role: 'OWNER',
+      nickname: null,
+      timeoutUntil: null,
+      joinedAt: new Date(),
+    });
+    // u_mem has legacy role='ADMIN' in DB but holds NO Role rows
+    members.set(mKey('srv_1', 'u_mem'), {
+      serverId: 'srv_1',
+      userId: 'u_mem',
+      role: 'ADMIN',
+      nickname: null,
+      timeoutUntil: null,
+      joinedAt: new Date(),
+    });
+
+    // Neither can delete the Space (ownerId !== userId)
+    expect(
+      (await request(app).delete('/api/v1/servers/srv_1').set('Authorization', `Bearer ${modJwt}`)).status,
+    ).toBe(403);
+    expect(
+      (await request(app).delete('/api/v1/servers/srv_1').set('Authorization', `Bearer ${memJwt}`)).status,
+    ).toBe(403);
+
+    // Neither gets ManageRooms, ManageMessages, or CreateInvite from ServerMember.role alone
+    expect(
+      (
+        await request(app)
+          .patch('/api/v1/channels/ch_1')
+          .set('Authorization', `Bearer ${modJwt}`)
+          .send({ name: 'spoofed' })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .post('/api/v1/channels/ch_1/pins/msg_1')
+          .set('Authorization', `Bearer ${memJwt}`)
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .post('/api/v1/servers/srv_1/invites')
+          .set('Authorization', `Bearer ${memJwt}`)
+          .send({})
+      ).status,
+    ).toBe(403);
+  });
 });

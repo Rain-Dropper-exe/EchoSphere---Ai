@@ -344,6 +344,8 @@ export async function getPreferences(userId: string): Promise<UserPreferences> {
     desktopNotifications: user.desktopNotifications,
     soundNotifications: user.soundNotifications,
     mentionEmailNotifications: user.mentionEmailNotifications,
+    whoCanDm: user.whoCanDm as UserPreferences['whoCanDm'],
+    whoCanFriend: user.whoCanFriend as UserPreferences['whoCanFriend'],
   };
 }
 

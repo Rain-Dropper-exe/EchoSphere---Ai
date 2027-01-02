@@ -171,7 +171,10 @@ export default function SettingsModal({ initialTab = 'profile', onClose }: Setti
     }
   };
 
-  const handleTogglePref = async (key: keyof UserPreferences, value: boolean) => {
+  const handleTogglePref = async (
+    key: keyof UserPreferences,
+    value: UserPreferences[keyof UserPreferences],
+  ) => {
     if (!prefs) return;
     const optimistic = { ...prefs, [key]: value };
     setPrefs(optimistic);
@@ -481,27 +484,80 @@ export default function SettingsModal({ initialTab = 'profile', onClose }: Setti
           </TabsContent>
 
           {/* Preferences */}
-          <TabsContent value="preferences" className="mt-5">
+          <TabsContent value="preferences" className="mt-5 space-y-4">
             {prefs && (
-              <div className="space-y-3 rounded-[12px] border border-border bg-bg p-4">
-                {(
-                  [
-                    ['allowDmsFromNonFriends', 'Allow direct messages from non-friends'],
-                    ['showActivityStatus', 'Show activity status'],
-                    ['desktopNotifications', 'Desktop notifications'],
-                    ['soundNotifications', 'Sound notifications'],
-                    ['mentionEmailNotifications', 'Email me on mentions'],
-                  ] as const
-                ).map(([key, label]) => (
-                  <div key={key} className="flex items-center justify-between gap-4 py-1">
-                    <span className="text-sm text-text">{label}</span>
-                    <Switch
-                      checked={prefs[key]}
-                      onCheckedChange={(v) => void handleTogglePref(key, v)}
-                    />
+              <>
+                <div className="space-y-3 rounded-[12px] border border-border bg-bg p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+                    Privacy
+                  </p>
+                  <div className="space-y-2">
+                    <p className="text-sm text-text">Who can send you direct messages</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          ['everyone', 'Everyone'],
+                          ['shared_space', 'Shared Space'],
+                          ['friends_only', 'Friends only'],
+                          ['nobody', 'Nobody'],
+                        ] as const
+                      ).map(([value, label]) => (
+                        <Button
+                          key={value}
+                          type="button"
+                          size="sm"
+                          variant={prefs.whoCanDm === value ? 'primary' : 'secondary'}
+                          onClick={() => void handleTogglePref('whoCanDm', value)}
+                        >
+                          {label}
+                        </Button>
+                      ))}
+                    </div>
                   </div>
-                ))}
-              </div>
+                  <div className="space-y-2 pt-1">
+                    <p className="text-sm text-text">Who can send you friend requests</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          ['everyone', 'Everyone'],
+                          ['friends_of_friends', 'Friends of friends'],
+                          ['nobody', 'Nobody'],
+                        ] as const
+                      ).map(([value, label]) => (
+                        <Button
+                          key={value}
+                          type="button"
+                          size="sm"
+                          variant={prefs.whoCanFriend === value ? 'primary' : 'secondary'}
+                          onClick={() => void handleTogglePref('whoCanFriend', value)}
+                        >
+                          {label}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-3 rounded-[12px] border border-border bg-bg p-4">
+                  {(
+                    [
+                      ['allowDmsFromNonFriends', 'Allow direct messages from non-friends'],
+                      ['showActivityStatus', 'Show activity status'],
+                      ['desktopNotifications', 'Desktop notifications'],
+                      ['soundNotifications', 'Sound notifications'],
+                      ['mentionEmailNotifications', 'Email me on mentions'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <div key={key} className="flex items-center justify-between gap-4 py-1">
+                      <span className="text-sm text-text">{label}</span>
+                      <Switch
+                        checked={prefs[key]}
+                        onCheckedChange={(v) => void handleTogglePref(key, v)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
           </TabsContent>
 
