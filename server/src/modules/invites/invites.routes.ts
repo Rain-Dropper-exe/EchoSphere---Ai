@@ -3,6 +3,7 @@
 
 import {
   CreateInviteRequestSchema,
+  PERMISSIONS,
   type InviteResponse,
   type JoinInviteResponse,
   type ListInvitesResponse,
@@ -23,7 +24,7 @@ const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
 
 export const serverInvitesRouter = Router({ mergeParams: true });
-serverInvitesRouter.use(requireAuth, requireServerMember, requirePermission('invite:manage'));
+serverInvitesRouter.use(requireAuth, requireServerMember, requirePermission(PERMISSIONS.CreateInvite, 'CreateInvite'));
 
 serverInvitesRouter.post('/', async (req, res, next) => {
   try {

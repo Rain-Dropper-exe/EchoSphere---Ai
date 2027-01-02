@@ -2,18 +2,21 @@
 // Handles creating a server with a default #general channel in a transaction,
 // listing a user's servers, leaving, kicking (ADMIN+), and role changes (OWNER).
 
-import type {
-  ChangeMemberRoleRequest,
-  CreateServerRequest,
-  ServerDetail,
-  ServerMemberPublic,
-  ServerRole,
-  ServerSummary,
+import {
+  canManageRole,
+  DEFAULT_EVERYONE_PERMISSIONS,
+  type ChangeMemberRoleRequest,
+  type CreateServerRequest,
+  type ServerDetail,
+  type ServerMemberPublic,
+  type ServerRole,
+  type ServerSummary,
 } from '@echosphere/shared';
 import { emitDomainEventSafely } from '../../events/eventBus.js';
 import { createId } from '../../lib/id.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
+import { computeMemberPermissions } from '../../middleware/requireServer.js';
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FORBIDDEN = 403;
@@ -42,6 +45,17 @@ export async function createServer(
         serverId,
         userId: ownerId,
         role: 'OWNER',
+      },
+    });
+
+    await tx.role.create({
+      data: {
+        id: createId(),
+        serverId,
+        name: '@everyone',
+        position: 0,
+        permissions: String(DEFAULT_EVERYONE_PERMISSIONS),
+        isEveryone: true,
       },
     });
 
@@ -165,8 +179,8 @@ export async function listServerMembers(serverId: string): Promise<ServerMemberP
   }));
 }
 
-export async function leaveServer(serverId: string, userId: string, role: ServerRole): Promise<void> {
-  if (role === 'OWNER') {
+export async function leaveServer(serverId: string, userId: string, isOwner: boolean): Promise<void> {
+  if (isOwner) {
     throw new AppError(
       HTTP_BAD_REQUEST,
       'OWNER_CANNOT_LEAVE',
@@ -186,7 +200,6 @@ export async function leaveServer(serverId: string, userId: string, role: Server
 export async function kickMember(
   serverId: string,
   actorId: string,
-  actorRole: ServerRole,
   targetUserId: string,
 ): Promise<void> {
   if (actorId === targetUserId) {
@@ -202,13 +215,17 @@ export async function kickMember(
     throw new AppError(HTTP_NOT_FOUND, 'MEMBER_NOT_FOUND', 'Member not found in this server');
   }
 
-  if (target.role === 'OWNER') {
+  const [actorCtx, targetCtx] = await Promise.all([
+    computeMemberPermissions(serverId, actorId),
+    computeMemberPermissions(serverId, targetUserId),
+  ]);
+
+  if (targetCtx.membership.isOwner) {
     throw new AppError(HTTP_FORBIDDEN, 'CANNOT_KICK_OWNER', 'Cannot kick the server owner');
   }
 
-  // Admins may only kick regular MEMBERs; only the OWNER may kick an ADMIN.
-  if (actorRole === 'ADMIN' && target.role === 'ADMIN') {
-    throw new AppError(HTTP_FORBIDDEN, 'INSUFFICIENT_ROLE', 'Admins cannot kick other admins');
+  if (!canManageRole(actorCtx.highestRolePosition, targetCtx.highestRolePosition, actorCtx.membership.isOwner)) {
+    throw new AppError(HTTP_FORBIDDEN, 'INSUFFICIENT_ROLE', 'You cannot kick a member with equal or higher role');
   }
 
   await prisma.serverMember.delete({
@@ -234,7 +251,11 @@ export async function changeMemberRole(
   if (!target) {
     throw new AppError(HTTP_NOT_FOUND, 'MEMBER_NOT_FOUND', 'Member not found in this server');
   }
-  if (target.role === 'OWNER') {
+  const server = await prisma.server.findUnique({
+    where: { id: serverId },
+    select: { ownerId: true },
+  });
+  if (server?.ownerId === targetUserId) {
     throw new AppError(HTTP_BAD_REQUEST, 'CANNOT_CHANGE_OWNER_ROLE', 'Cannot change the owner role');
   }
 

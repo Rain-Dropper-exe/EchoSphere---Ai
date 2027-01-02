@@ -19,6 +19,7 @@ import bcrypt from 'bcryptjs';
 import { authenticator } from 'otplib';
 import QRCode from 'qrcode';
 import { env } from '../../lib/env.js';
+import { decryptSecret, encryptSecret } from '../../lib/crypto.js';
 import { createId } from '../../lib/id.js';
 import { sendMail } from '../../lib/mailer.js';
 import { prisma } from '../../lib/prisma.js';
@@ -366,7 +367,7 @@ export async function setupTwoFactor(userId: string): Promise<TwoFactorSetupResp
 
   await prisma.user.update({
     where: { id: userId },
-    data: { totpSecret: secret, totpEnabled: false },
+    data: { totpSecret: encryptSecret(secret), totpEnabled: false },
   });
 
   return { secret, otpauthUrl, qrCodeDataUrl };
@@ -380,7 +381,8 @@ export async function enableTwoFactor(
   if (!user || !user.totpSecret) {
     throw new AppError(HTTP_BAD_REQUEST, 'TWO_FACTOR_NOT_SETUP', 'Call 2FA setup first');
   }
-  if (!isValidTotpCode(user.totpSecret, code)) {
+  const secret = decryptSecret(user.totpSecret);
+  if (!isValidTotpCode(secret, code)) {
     throw new AppError(HTTP_BAD_REQUEST, 'INVALID_2FA_CODE', 'Invalid authenticator code');
   }
 
@@ -411,7 +413,7 @@ export async function disableTwoFactor(
     Boolean(input.password && user.passwordHash) &&
     (await bcrypt.compare(input.password!, user.passwordHash!));
   const codeOk = Boolean(
-    input.code && user.totpSecret && isValidTotpCode(user.totpSecret, input.code),
+    input.code && user.totpSecret && isValidTotpCode(decryptSecret(user.totpSecret), input.code),
   );
 
   if (!passwordOk && !codeOk) {
@@ -454,7 +456,8 @@ export async function verifyTwoFactorChallenge(
     throw new AppError(HTTP_UNAUTHORIZED, 'TWO_FACTOR_ERROR', '2FA is not enabled for this user');
   }
 
-  if (isValidTotpCode(user.totpSecret, code)) {
+  const secret = decryptSecret(user.totpSecret);
+  if (isValidTotpCode(secret, code)) {
     await redis.del(key);
     return userId;
   }

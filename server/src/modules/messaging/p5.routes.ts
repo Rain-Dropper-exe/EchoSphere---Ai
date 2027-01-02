@@ -5,7 +5,7 @@
 
 import {
   CreateThreadRequestSchema,
-  hasPermission,
+  PERMISSIONS,
   type LinkPreview,
   type ListPinsResponse,
   type ListThreadsResponse,
@@ -19,7 +19,7 @@ import { fetchSafeLinkPreview } from '../../lib/ssrf.js';
 import { hashTokenSecret } from '../../lib/tokens.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
-import { getMembershipOrThrow } from '../../middleware/requireServer.js';
+import { hasMemberPermission } from '../../middleware/requireServer.js';
 import { assertCanAccessChannel } from '../messages/messages.service.js';
 
 const HTTP_BAD_REQUEST = 400;
@@ -69,9 +69,14 @@ channelPinsRouter.post('/:messageId', async (req, res, next) => {
     const access = await assertCanAccessChannel(channelId, req.authUser!.id);
 
     if (access.serverId) {
-      const membership = await getMembershipOrThrow(access.serverId, req.authUser!.id);
-      if (!hasPermission(membership.role, 'message:delete_any')) {
-        next(new AppError(HTTP_FORBIDDEN, 'FORBIDDEN', 'Only admins or owners can pin messages'));
+      const canPin = await hasMemberPermission(
+        access.serverId,
+        req.authUser!.id,
+        PERMISSIONS.ManageMessages,
+        channelId,
+      );
+      if (!canPin) {
+        next(new AppError(HTTP_FORBIDDEN, 'FORBIDDEN', 'You do not have permission to pin messages'));
         return;
       }
     }
@@ -96,9 +101,14 @@ channelPinsRouter.delete('/:messageId', async (req, res, next) => {
     const access = await assertCanAccessChannel(channelId, req.authUser!.id);
 
     if (access.serverId) {
-      const membership = await getMembershipOrThrow(access.serverId, req.authUser!.id);
-      if (!hasPermission(membership.role, 'message:delete_any')) {
-        next(new AppError(HTTP_FORBIDDEN, 'FORBIDDEN', 'Only admins or owners can unpin messages'));
+      const canUnpin = await hasMemberPermission(
+        access.serverId,
+        req.authUser!.id,
+        PERMISSIONS.ManageMessages,
+        channelId,
+      );
+      if (!canUnpin) {
+        next(new AppError(HTTP_FORBIDDEN, 'FORBIDDEN', 'You do not have permission to unpin messages'));
         return;
       }
     }
@@ -204,8 +214,13 @@ threadsRouter.post('/:threadId/archive', async (req, res, next) => {
     }
     const access = await assertCanAccessChannel(thread.channelId, req.authUser!.id);
     if (thread.createdById !== req.authUser!.id && access.serverId) {
-      const membership = await getMembershipOrThrow(access.serverId, req.authUser!.id);
-      if (!hasPermission(membership.role, 'message:delete_any')) {
+      const canArchive = await hasMemberPermission(
+        access.serverId,
+        req.authUser!.id,
+        PERMISSIONS.ManageMessages,
+        thread.channelId,
+      );
+      if (!canArchive) {
         next(new AppError(HTTP_FORBIDDEN, 'FORBIDDEN', 'Not allowed to archive this thread'));
         return;
       }

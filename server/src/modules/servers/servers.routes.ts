@@ -7,11 +7,16 @@ import {
   type CreateServerResponse,
   type ListMembersResponse,
   type ListServersResponse,
+  PERMISSIONS,
 } from '@echosphere/shared';
 import { Router } from 'express';
 import { AppError } from '../../middleware/errorHandler.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
-import { requirePermission, requireServerMember } from '../../middleware/requireServer.js';
+import {
+  requirePermission,
+  requireServerMember,
+  requireServerOwner,
+} from '../../middleware/requireServer.js';
 import {
   changeMemberRole,
   createServer,
@@ -74,7 +79,7 @@ serversRouter.get('/:serverId', requireServerMember, async (req, res, next) => {
 serversRouter.delete(
   '/:serverId',
   requireServerMember,
-  requirePermission('server:delete'),
+  requireServerOwner,
   async (req, res, next) => {
     try {
       await deleteServer(req.serverMembership!.serverId);
@@ -100,7 +105,7 @@ serversRouter.post('/:serverId/leave', requireServerMember, async (req, res, nex
     await leaveServer(
       req.serverMembership!.serverId,
       req.authUser!.id,
-      req.serverMembership!.role,
+      req.serverMembership!.isOwner,
     );
     res.status(HTTP_NO_CONTENT).send();
   } catch (err) {
@@ -111,13 +116,12 @@ serversRouter.post('/:serverId/leave', requireServerMember, async (req, res, nex
 serversRouter.delete(
   '/:serverId/members/:userId',
   requireServerMember,
-  requirePermission('member:kick'),
+  requirePermission(PERMISSIONS.KickMembers, 'KickMembers'),
   async (req, res, next) => {
     try {
       await kickMember(
         req.serverMembership!.serverId,
         req.authUser!.id,
-        req.serverMembership!.role,
         req.params.userId!,
       );
       res.status(HTTP_NO_CONTENT).send();
@@ -130,7 +134,7 @@ serversRouter.delete(
 serversRouter.patch(
   '/:serverId/members/:userId/role',
   requireServerMember,
-  requirePermission('member:change_role'),
+  requireServerOwner,
   async (req, res, next) => {
     try {
       const parsed = ChangeMemberRoleRequestSchema.safeParse(req.body);

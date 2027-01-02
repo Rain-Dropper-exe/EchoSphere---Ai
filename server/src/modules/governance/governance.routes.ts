@@ -2,11 +2,13 @@
 // custom emoji, timeouts, nicknames, and room permission overwrites.
 
 import {
+  canManageRole,
   CreateBanRequestSchema,
   CreateCustomEmojiRequestSchema,
   CreateRoleRequestSchema,
   CreateSectionRequestSchema,
   DEFAULT_EVERYONE_PERMISSIONS,
+  PERMISSIONS,
   TimeoutMemberRequestSchema,
   UpdateNicknameRequestSchema,
   UpdateRoleRequestSchema,
@@ -18,7 +20,8 @@ import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import {
-  getMembershipOrThrow,
+  computeMemberPermissions,
+  hasMemberPermission,
   requirePermission,
   requireServerMember,
 } from '../../middleware/requireServer.js';
@@ -70,7 +73,7 @@ serverRolesRouter.get('/', async (req, res, next) => {
   }
 });
 
-serverRolesRouter.post('/', requirePermission('bot:manage'), async (req, res, next) => {
+serverRolesRouter.post('/', requirePermission(PERMISSIONS.ManageRoles, 'ManageRoles'), async (req, res, next) => {
   try {
     const parsed = CreateRoleRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -104,7 +107,7 @@ serverRolesRouter.post('/', requirePermission('bot:manage'), async (req, res, ne
   }
 });
 
-serverRolesRouter.patch('/:roleId', requirePermission('bot:manage'), async (req, res, next) => {
+serverRolesRouter.patch('/:roleId', requirePermission(PERMISSIONS.ManageRoles, 'ManageRoles'), async (req, res, next) => {
   try {
     const parsed = UpdateRoleRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -115,6 +118,11 @@ serverRolesRouter.patch('/:roleId', requirePermission('bot:manage'), async (req,
     const existing = await prisma.role.findFirst({ where: { id: roleId, serverId } });
     if (!existing) {
       next(new AppError(HTTP_NOT_FOUND, 'ROLE_NOT_FOUND', 'Role not found'));
+      return;
+    }
+    const actorCtx = await computeMemberPermissions(serverId, req.authUser!.id);
+    if (!canManageRole(actorCtx.highestRolePosition, existing.position, actorCtx.membership.isOwner)) {
+      next(new AppError(403, 'FORBIDDEN', 'You cannot modify a role equal to or higher than yours'));
       return;
     }
     const updated = await prisma.role.update({
@@ -134,12 +142,17 @@ serverRolesRouter.patch('/:roleId', requirePermission('bot:manage'), async (req,
   }
 });
 
-serverRolesRouter.delete('/:roleId', requirePermission('bot:manage'), async (req, res, next) => {
+serverRolesRouter.delete('/:roleId', requirePermission(PERMISSIONS.ManageRoles, 'ManageRoles'), async (req, res, next) => {
   try {
     const { serverId, roleId } = req.params as { serverId: string; roleId: string };
     const existing = await prisma.role.findFirst({ where: { id: roleId, serverId } });
     if (!existing || existing.isEveryone) {
       next(new AppError(HTTP_BAD_REQUEST, 'CANNOT_DELETE_ROLE', 'Role cannot be deleted'));
+      return;
+    }
+    const actorCtx = await computeMemberPermissions(serverId, req.authUser!.id);
+    if (!canManageRole(actorCtx.highestRolePosition, existing.position, actorCtx.membership.isOwner)) {
+      next(new AppError(403, 'FORBIDDEN', 'You cannot delete a role equal to or higher than yours'));
       return;
     }
     await prisma.role.delete({ where: { id: roleId } });
@@ -149,6 +162,68 @@ serverRolesRouter.delete('/:roleId', requirePermission('bot:manage'), async (req
     next(err);
   }
 });
+
+serverRolesRouter.post(
+  '/:roleId/members/:userId',
+  requirePermission(PERMISSIONS.ManageRoles, 'ManageRoles'),
+  async (req, res, next) => {
+    try {
+      const { serverId, roleId, userId } = req.params as {
+        serverId: string;
+        roleId: string;
+        userId: string;
+      };
+      const role = await prisma.role.findFirst({ where: { id: roleId, serverId } });
+      if (!role || role.isEveryone) {
+        next(new AppError(HTTP_NOT_FOUND, 'ROLE_NOT_FOUND', 'Assignable role not found'));
+        return;
+      }
+      const actorCtx = await computeMemberPermissions(serverId, req.authUser!.id);
+      if (!canManageRole(actorCtx.highestRolePosition, role.position, actorCtx.membership.isOwner)) {
+        next(new AppError(403, 'FORBIDDEN', 'You cannot assign a role equal to or higher than yours'));
+        return;
+      }
+      await prisma.memberRole.upsert({
+        where: { serverId_userId_roleId: { serverId, userId, roleId } },
+        create: { serverId, userId, roleId },
+        update: {},
+      });
+      await writeAuditLog(serverId, req.authUser!.id, 'role.assigned', 'user', userId, { roleId });
+      res.status(HTTP_NO_CONTENT).send();
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+serverRolesRouter.delete(
+  '/:roleId/members/:userId',
+  requirePermission(PERMISSIONS.ManageRoles, 'ManageRoles'),
+  async (req, res, next) => {
+    try {
+      const { serverId, roleId, userId } = req.params as {
+        serverId: string;
+        roleId: string;
+        userId: string;
+      };
+      const role = await prisma.role.findFirst({ where: { id: roleId, serverId } });
+      if (!role) {
+        next(new AppError(HTTP_NOT_FOUND, 'ROLE_NOT_FOUND', 'Role not found'));
+        return;
+      }
+      const actorCtx = await computeMemberPermissions(serverId, req.authUser!.id);
+      if (!canManageRole(actorCtx.highestRolePosition, role.position, actorCtx.membership.isOwner)) {
+        next(new AppError(403, 'FORBIDDEN', 'You cannot remove a role equal to or higher than yours'));
+        return;
+      }
+      await prisma.memberRole.deleteMany({ where: { serverId, userId, roleId } });
+      await writeAuditLog(serverId, req.authUser!.id, 'role.removed', 'user', userId, { roleId });
+      res.status(HTTP_NO_CONTENT).send();
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 export const serverSectionsRouter = Router({ mergeParams: true });
 serverSectionsRouter.use(requireAuth, requireServerMember);
@@ -166,7 +241,7 @@ serverSectionsRouter.get('/', async (req, res, next) => {
   }
 });
 
-serverSectionsRouter.post('/', requirePermission('channel:manage'), async (req, res, next) => {
+serverSectionsRouter.post('/', requirePermission(PERMISSIONS.ManageRooms, 'ManageRooms'), async (req, res, next) => {
   try {
     const parsed = CreateSectionRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -188,7 +263,7 @@ serverSectionsRouter.post('/', requirePermission('channel:manage'), async (req, 
   }
 });
 
-serverSectionsRouter.delete('/:sectionId', requirePermission('channel:manage'), async (req, res, next) => {
+serverSectionsRouter.delete('/:sectionId', requirePermission(PERMISSIONS.ManageRooms, 'ManageRooms'), async (req, res, next) => {
   try {
     const { serverId, sectionId } = req.params as { serverId: string; sectionId: string };
     await prisma.section.deleteMany({ where: { id: sectionId, serverId } });
@@ -199,7 +274,7 @@ serverSectionsRouter.delete('/:sectionId', requirePermission('channel:manage'), 
 });
 
 export const serverBansRouter = Router({ mergeParams: true });
-serverBansRouter.use(requireAuth, requireServerMember, requirePermission('member:kick'));
+serverBansRouter.use(requireAuth, requireServerMember, requirePermission(PERMISSIONS.BanMembers, 'BanMembers'));
 
 serverBansRouter.get('/', async (req, res, next) => {
   try {
@@ -251,7 +326,7 @@ serverBansRouter.delete('/:userId', async (req, res, next) => {
 });
 
 export const serverAuditLogRouter = Router({ mergeParams: true });
-serverAuditLogRouter.use(requireAuth, requireServerMember, requirePermission('bot:manage'));
+serverAuditLogRouter.use(requireAuth, requireServerMember, requirePermission(PERMISSIONS.ViewAuditLog, 'ViewAuditLog'));
 
 serverAuditLogRouter.get('/', async (req, res, next) => {
   try {
@@ -296,7 +371,7 @@ serverEmojiRouter.get('/', async (req, res, next) => {
   }
 });
 
-serverEmojiRouter.post('/', requirePermission('bot:manage'), async (req, res, next) => {
+serverEmojiRouter.post('/', requirePermission(PERMISSIONS.ManageEmoji, 'ManageEmoji'), async (req, res, next) => {
   try {
     const parsed = CreateCustomEmojiRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -318,7 +393,7 @@ serverEmojiRouter.post('/', requirePermission('bot:manage'), async (req, res, ne
   }
 });
 
-serverEmojiRouter.delete('/:emojiId', requirePermission('bot:manage'), async (req, res, next) => {
+serverEmojiRouter.delete('/:emojiId', requirePermission(PERMISSIONS.ManageEmoji, 'ManageEmoji'), async (req, res, next) => {
   try {
     const { serverId, emojiId } = req.params as { serverId: string; emojiId: string };
     await prisma.customEmoji.deleteMany({ where: { id: emojiId, serverId } });
@@ -331,7 +406,7 @@ serverEmojiRouter.delete('/:emojiId', requirePermission('bot:manage'), async (re
 export const serverMemberModRouter = Router({ mergeParams: true });
 serverMemberModRouter.use(requireAuth, requireServerMember);
 
-serverMemberModRouter.patch('/:userId/timeout', requirePermission('member:kick'), async (req, res, next) => {
+serverMemberModRouter.patch('/:userId/timeout', requirePermission(PERMISSIONS.TimeoutMembers, 'TimeoutMembers'), async (req, res, next) => {
   try {
     const parsed = TimeoutMemberRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -358,9 +433,12 @@ serverMemberModRouter.patch('/:userId/nickname', async (req, res, next) => {
       return;
     }
     const { serverId, userId } = req.params as { serverId: string; userId: string };
-    if (userId !== req.authUser!.id && req.serverMembership?.role === 'MEMBER') {
-      next(new AppError(403, 'FORBIDDEN', 'Only admins can change other members nicknames'));
-      return;
+    if (userId !== req.authUser!.id) {
+      const canManage = await hasMemberPermission(serverId, req.authUser!.id, PERMISSIONS.ManageNicknames);
+      if (!canManage) {
+        next(new AppError(403, 'FORBIDDEN', 'You do not have permission to change other members nicknames'));
+        return;
+      }
     }
     await prisma.serverMember.update({
       where: { serverId_userId: { serverId, userId } },
@@ -388,9 +466,14 @@ channelOverwritesRouter.put('/', async (req, res, next) => {
       next(new AppError(HTTP_NOT_FOUND, 'CHANNEL_NOT_FOUND', 'Room not found'));
       return;
     }
-    const membership = await getMembershipOrThrow(channel.serverId, req.authUser!.id);
-    if (membership.role === 'MEMBER') {
-      next(new AppError(403, 'FORBIDDEN', 'Only admins or owners can edit room overwrites'));
+    const canManage = await hasMemberPermission(
+      channel.serverId,
+      req.authUser!.id,
+      PERMISSIONS.ManageRoles,
+      channelId,
+    );
+    if (!canManage) {
+      next(new AppError(403, 'FORBIDDEN', 'You do not have permission to edit room overwrites'));
       return;
     }
     const overwrite = await prisma.roomOverwrite.upsert({

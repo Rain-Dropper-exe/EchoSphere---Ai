@@ -68,6 +68,13 @@ const envSchema = z.object({
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
   SMTP_FROM: z.string().default('noreply@echosphere.local'),
+
+  // F3: AES-256-GCM key used to encrypt TOTP secrets at rest in PostgreSQL.
+  // Override with a strong 32-byte hex/base64 secret in production.
+  TOTP_ENCRYPTION_KEY: z
+    .string()
+    .min(32, 'TOTP_ENCRYPTION_KEY must be at least 32 characters')
+    .default('dev_totp_encryption_key_change_me_32bytes!'),
 });
 
 const parsed = envSchema.safeParse(process.env);

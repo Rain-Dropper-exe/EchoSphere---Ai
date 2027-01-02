@@ -2,6 +2,7 @@
 // Bots and admins register command names; invoking `/name args` in chat emits `command.invoked`.
 
 import {
+  PERMISSIONS,
   RegisterSlashCommandRequestSchema,
   type ListSlashCommandsResponse,
   type SlashCommandResponse,
@@ -50,7 +51,7 @@ serverCommandsRouter.get('/', async (req, res, next) => {
   }
 });
 
-serverCommandsRouter.post('/', requirePermission('bot:manage'), async (req, res, next) => {
+serverCommandsRouter.post('/', requirePermission(PERMISSIONS.ManageWebhooks, 'ManageWebhooks'), async (req, res, next) => {
   try {
     const parsed = RegisterSlashCommandRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -99,7 +100,7 @@ serverCommandsRouter.post('/', requirePermission('bot:manage'), async (req, res,
   }
 });
 
-serverCommandsRouter.delete('/:commandId', requirePermission('bot:manage'), async (req, res, next) => {
+serverCommandsRouter.delete('/:commandId', requirePermission(PERMISSIONS.ManageWebhooks, 'ManageWebhooks'), async (req, res, next) => {
   try {
     const deleted = await prisma.slashCommand.deleteMany({
       where: { id: req.params.commandId!, serverId: req.serverMembership!.serverId },

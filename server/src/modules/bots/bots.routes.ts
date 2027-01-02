@@ -3,6 +3,7 @@
 
 import {
   CreateBotRequestSchema,
+  PERMISSIONS,
   type CreateBotResponse,
   type ListBotsResponse,
 } from '@echosphere/shared';
@@ -17,7 +18,7 @@ const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
 
 export const serverBotsRouter = Router({ mergeParams: true });
-serverBotsRouter.use(requireAuth, requireServerMember, requirePermission('bot:manage'));
+serverBotsRouter.use(requireAuth, requireServerMember, requirePermission(PERMISSIONS.ManageWebhooks, 'ManageWebhooks'));
 
 serverBotsRouter.post('/', async (req, res, next) => {
   try {

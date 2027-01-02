@@ -320,6 +320,17 @@ const fakePrisma = {
     },
   },
   oAuthAccount: { findUnique: async () => null, create: async () => null },
+  role: {
+    create: async ({ data }: { data: Record<string, unknown> }) => ({ ...data, createdAt: new Date() }),
+    findFirst: async () => null,
+    findMany: async () => [],
+  },
+  memberRole: {
+    findMany: async () => [],
+  },
+  roomOverwrite: {
+    findMany: async () => [],
+  },
   $queryRaw: async () => [{ '?column?': 1 }],
 };
 

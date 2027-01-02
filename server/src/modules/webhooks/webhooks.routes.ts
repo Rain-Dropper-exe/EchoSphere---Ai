@@ -3,6 +3,7 @@
 
 import {
   CreateWebhookRequestSchema,
+  PERMISSIONS,
   type CreateWebhookResponse,
   type DeadLetterResponse,
   type FailedJobPublic,
@@ -25,7 +26,7 @@ const HTTP_NOT_FOUND = 404;
 const HTTP_NO_CONTENT = 204;
 
 export const serverWebhooksRouter = Router({ mergeParams: true });
-serverWebhooksRouter.use(requireAuth, requireServerMember, requirePermission('bot:manage'));
+serverWebhooksRouter.use(requireAuth, requireServerMember, requirePermission(PERMISSIONS.ManageWebhooks, 'ManageWebhooks'));
 
 serverWebhooksRouter.post('/', async (req, res, next) => {
   try {
@@ -160,7 +161,7 @@ serverWebhooksRouter.get('/:webhookId/deliveries', async (req, res, next) => {
 });
 
 export const serverQueuesRouter = Router({ mergeParams: true });
-serverQueuesRouter.use(requireAuth, requireServerMember, requirePermission('bot:manage'));
+serverQueuesRouter.use(requireAuth, requireServerMember, requirePermission(PERMISSIONS.ManageWebhooks, 'ManageWebhooks'));
 
 serverQueuesRouter.get('/dead-letter', async (_req, res, next) => {
   try {

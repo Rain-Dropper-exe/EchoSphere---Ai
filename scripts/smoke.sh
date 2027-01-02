@@ -116,6 +116,7 @@ CODE="$(http_req POST "$API_URL/api/v1/auth/register" "$TMPDIR_SMOKE/reg_c.json"
   -d "{\"email\":\"$EMAIL_C\",\"username\":\"$USER_C\",\"password\":\"$PASS\"}")"
 assert_eq "$CODE" "201" "register user C (non-member)"
 TOKEN_C="$(json_get "$TMPDIR_SMOKE/reg_c.json" 'd.accessToken')"
+USER_C_ID="$(json_get "$TMPDIR_SMOKE/reg_c.json" 'd.user.id')"
 
 CODE="$(http_req GET "$API_URL/api/v1/users/me" "$TMPDIR_SMOKE/me_a.json" \
   -H "Authorization: Bearer $TOKEN_A")"
@@ -331,5 +332,159 @@ CODE="$(http_req PATCH "$API_URL/api/v1/users/me/status" "$TMPDIR_SMOKE/status.j
   -d '{"statusText":"Running smoke tests","activityType":"PLAYING","activityText":"Docker"}')"
 assert_eq "$CODE" "200" "PATCH /api/v1/users/me/status"
 assert_eq "$(json_get "$TMPDIR_SMOKE/status.json" 'd.statusText')" "Running smoke tests" "custom status persisted"
+
+# ---------------------------------------------------------------------------
+# P2: Profile, Sessions, Mailpit Password Reset & 2FA Setup
+# ---------------------------------------------------------------------------
+step "P2: Profile, Sessions, Mailpit & 2FA Setup"
+
+MAILPIT_URL="${MAILPIT_URL:-http://localhost:8025}"
+
+CODE="$(http_req PATCH "$API_URL/api/v1/account/profile" "$TMPDIR_SMOKE/p2_profile.json" \
+  -H "Authorization: Bearer $TOKEN_A" \
+  -H 'Content-Type: application/json' \
+  -d '{"displayName":"Smoke Alpha","bio":"Testing P2","pronouns":"they/them"}')"
+assert_eq "$CODE" "200" "PATCH /account/profile"
+assert_eq "$(json_get "$TMPDIR_SMOKE/p2_profile.json" 'd.profile.displayName')" "Smoke Alpha" "profile displayName persisted"
+
+CODE="$(http_req GET "$API_URL/api/v1/account/sessions" "$TMPDIR_SMOKE/p2_sessions.json" \
+  -H "Authorization: Bearer $TOKEN_A")"
+assert_eq "$CODE" "200" "GET /account/sessions"
+
+# Trigger password reset email and verify Mailpit captured it
+CODE="$(http_req POST "$API_URL/api/v1/account/password/forgot" "$TMPDIR_SMOKE/p2_forgot.json" \
+  -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$EMAIL_C\"}")"
+assert_eq "$CODE" "204" "POST /account/password/forgot"
+
+MAILPIT_OK="false"
+for i in $(seq 1 5); do
+  CODE="$(http_req GET "$MAILPIT_URL/api/v1/messages" "$TMPDIR_SMOKE/mailpit.json" || true)"
+  if [ "$CODE" = "200" ]; then
+    MAILPIT_OK="$(json_get "$TMPDIR_SMOKE/mailpit.json" "String((d.messages || []).some((m) => (m.To || []).some((t) => t.Address === '$EMAIL_C')))" || echo "false")"
+    if [ "$MAILPIT_OK" = "true" ]; then
+      break
+    fi
+  fi
+  sleep 1
+done
+assert_eq "$MAILPIT_OK" "true" "Mailpit captured password reset email"
+
+CODE="$(http_req POST "$API_URL/api/v1/account/2fa/setup" "$TMPDIR_SMOKE/p2_2fa.json" \
+  -H "Authorization: Bearer $TOKEN_A")"
+assert_eq "$CODE" "200" "POST /account/2fa/setup"
+assert_eq "$(json_get "$TMPDIR_SMOKE/p2_2fa.json" 'Boolean(d.secret && d.qrCodeDataUrl)')" "true" "2FA secret & QR returned"
+
+# ---------------------------------------------------------------------------
+# P3: Bidirectional Blocking & Privacy Enforcement
+# ---------------------------------------------------------------------------
+step "P3: Privacy & Blocking"
+
+CODE="$(http_req POST "$API_URL/api/v1/friends/block" "$TMPDIR_SMOKE/p3_block.json" \
+  -H "Authorization: Bearer $TOKEN_C" \
+  -H 'Content-Type: application/json' \
+  -d "{\"userId\":\"$USER_A_ID\"}")"
+assert_eq "$CODE" "204" "user C blocks user A"
+
+CODE="$(http_req POST "$API_URL/api/v1/dms" "$TMPDIR_SMOKE/p3_dm_denied.json" \
+  -H "Authorization: Bearer $TOKEN_A" \
+  -H 'Content-Type: application/json' \
+  -d "{\"recipientUserIds\":[\"$USER_C_ID\"]}")"
+assert_eq "$CODE" "403" "DM to user who blocked caller denied"
+assert_eq "$(json_get "$TMPDIR_SMOKE/p3_dm_denied.json" 'd.error.code')" "USER_BLOCKED" "DM block error code"
+
+CODE="$(http_req POST "$API_URL/api/v1/friends/requests" "$TMPDIR_SMOKE/p3_fr_denied.json" \
+  -H "Authorization: Bearer $TOKEN_A" \
+  -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$USER_C\"}")"
+assert_eq "$CODE" "403" "friend request to user who blocked caller denied"
+
+# ---------------------------------------------------------------------------
+# P4: Custom Roles, Room Overwrites (Allow & Deny) & Audit Log
+# ---------------------------------------------------------------------------
+step "P4: Custom Roles, Room Overwrites & Audit Log"
+
+# ManageMessages = 1 << 9 = 512; ManageRooms = 1 << 22 = 4194304
+MOD_BITS="4194816"
+
+# Before custom role: user B (MEMBER) cannot pin a message
+CODE="$(http_req POST "$API_URL/api/v1/channels/$CHANNEL_ID/pins/$MSG1_ID" "$TMPDIR_SMOKE/p4_pin_denied.json" \
+  -H "Authorization: Bearer $TOKEN_B")"
+assert_eq "$CODE" "403" "MEMBER without ManageMessages cannot pin message"
+
+CODE="$(http_req POST "$API_URL/api/v1/servers/$SERVER_ID/roles" "$TMPDIR_SMOKE/p4_role.json" \
+  -H "Authorization: Bearer $TOKEN_A" \
+  -H 'Content-Type: application/json' \
+  -d "{\"name\":\"SmokeMod\",\"permissions\":\"$MOD_BITS\"}")"
+assert_eq "$CODE" "201" "create custom SmokeMod role"
+MOD_ROLE_ID="$(json_get "$TMPDIR_SMOKE/p4_role.json" 'd.role.id')"
+
+CODE="$(http_req POST "$API_URL/api/v1/servers/$SERVER_ID/roles/$MOD_ROLE_ID/members/$USER_B_ID" "$TMPDIR_SMOKE/p4_assign.json" \
+  -H "Authorization: Bearer $TOKEN_A")"
+assert_eq "$CODE" "204" "assign SmokeMod role to user B"
+
+# After custom role: user B CAN pin message
+CODE="$(http_req POST "$API_URL/api/v1/channels/$CHANNEL_ID/pins/$MSG1_ID" "$TMPDIR_SMOKE/p4_pin_allowed.json" \
+  -H "Authorization: Bearer $TOKEN_B")"
+assert_eq "$CODE" "204" "MEMBER with SmokeMod role CAN pin message"
+
+# Room overwrite DENIES ManageMessages (512) for SmokeMod in this room
+CODE="$(http_req PUT "$API_URL/api/v1/channels/$CHANNEL_ID/overwrites" "$TMPDIR_SMOKE/p4_ow_deny.json" \
+  -H "Authorization: Bearer $TOKEN_A" \
+  -H 'Content-Type: application/json' \
+  -d "{\"targetType\":\"role\",\"targetId\":\"$MOD_ROLE_ID\",\"allow\":\"0\",\"deny\":\"512\"}")"
+assert_eq "$CODE" "200" "set room overwrite denying ManageMessages for SmokeMod"
+
+CODE="$(http_req DELETE "$API_URL/api/v1/channels/$CHANNEL_ID/pins/$MSG1_ID" "$TMPDIR_SMOKE/p4_unpin_denied.json" \
+  -H "Authorization: Bearer $TOKEN_B")"
+assert_eq "$CODE" "403" "room overwrite denied SmokeMod unpin in channel"
+
+# Member overwrite re-allows ManageMessages (512) specifically for user B
+CODE="$(http_req PUT "$API_URL/api/v1/channels/$CHANNEL_ID/overwrites" "$TMPDIR_SMOKE/p4_ow_allow.json" \
+  -H "Authorization: Bearer $TOKEN_A" \
+  -H 'Content-Type: application/json' \
+  -d "{\"targetType\":\"member\",\"targetId\":\"$USER_B_ID\",\"allow\":\"512\",\"deny\":\"0\"}")"
+assert_eq "$CODE" "200" "set member overwrite allowing ManageMessages for user B"
+
+CODE="$(http_req DELETE "$API_URL/api/v1/channels/$CHANNEL_ID/pins/$MSG1_ID" "$TMPDIR_SMOKE/p4_unpin_allowed.json" \
+  -H "Authorization: Bearer $TOKEN_B")"
+assert_eq "$CODE" "204" "member overwrite re-allowed user B unpin in channel"
+
+CODE="$(http_req GET "$API_URL/api/v1/servers/$SERVER_ID/audit-log" "$TMPDIR_SMOKE/p4_audit.json" \
+  -H "Authorization: Bearer $TOKEN_A")"
+assert_eq "$CODE" "200" "GET audit log"
+assert_eq "$(json_get "$TMPDIR_SMOKE/p4_audit.json" 'String(d.entries.length > 0)')" "true" "audit log recorded role changes"
+
+# ---------------------------------------------------------------------------
+# P5: Threads & SSRF-Blocked Link Previews
+# ---------------------------------------------------------------------------
+step "P5: Threads & SSRF Blocked Addresses"
+
+CODE="$(http_req POST "$API_URL/api/v1/channels/$CHANNEL_ID/threads" "$TMPDIR_SMOKE/p5_thread.json" \
+  -H "Authorization: Bearer $TOKEN_A" \
+  -H 'Content-Type: application/json' \
+  -d "{\"parentMessageId\":\"$MSG1_ID\",\"name\":\"Smoke Thread\"}")"
+assert_eq "$CODE" "201" "create thread"
+THREAD_ID="$(json_get "$TMPDIR_SMOKE/p5_thread.json" 'd.thread.id')"
+
+CODE="$(http_req POST "$API_URL/api/v1/threads/$THREAD_ID/follow" "$TMPDIR_SMOKE/p5_follow.json" \
+  -H "Authorization: Bearer $TOKEN_B")"
+assert_eq "$CODE" "204" "user B follows thread"
+
+CODE="$(http_req POST "$API_URL/api/v1/threads/$THREAD_ID/archive" "$TMPDIR_SMOKE/p5_archive.json" \
+  -H "Authorization: Bearer $TOKEN_A")"
+assert_eq "$CODE" "204" "owner archives thread"
+
+for BAD_URL in \
+  "http://127.0.0.1:3001/health" \
+  "http://169.254.169.254/latest/meta-data/" \
+  "http://10.0.0.1/" \
+  "http://localhost:6379/" \
+  "file:///etc/passwd"; do
+  ENC_URL="$(node -e "process.stdout.write(encodeURIComponent(process.argv[1]))" "$BAD_URL")"
+  CODE="$(http_req GET "$API_URL/api/v1/link-preview?url=$ENC_URL" "$TMPDIR_SMOKE/p5_ssrf.json" \
+    -H "Authorization: Bearer $TOKEN_A")"
+  assert_eq "$CODE" "400" "SSRF blocked: $BAD_URL"
+done
 
 printf '\nALL SMOKE TESTS PASSED!\n'

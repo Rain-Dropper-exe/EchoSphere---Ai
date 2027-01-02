@@ -3,6 +3,7 @@
 
 import {
   CreateChannelRequestSchema,
+  PERMISSIONS,
   RenameChannelRequestSchema,
   ReorderChannelsRequestSchema,
   type ChannelResponse,
@@ -37,7 +38,7 @@ serverChannelsRouter.get('/', async (req, res, next) => {
   }
 });
 
-serverChannelsRouter.post('/', requirePermission('channel:manage'), async (req, res, next) => {
+serverChannelsRouter.post('/', requirePermission(PERMISSIONS.ManageRooms, 'ManageRooms'), async (req, res, next) => {
   try {
     const parsed = CreateChannelRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -58,7 +59,7 @@ serverChannelsRouter.post('/', requirePermission('channel:manage'), async (req, 
   }
 });
 
-serverChannelsRouter.post('/reorder', requirePermission('channel:manage'), async (req, res, next) => {
+serverChannelsRouter.post('/reorder', requirePermission(PERMISSIONS.ManageRooms, 'ManageRooms'), async (req, res, next) => {
   try {
     const parsed = ReorderChannelsRequestSchema.safeParse(req.body);
     if (!parsed.success) {

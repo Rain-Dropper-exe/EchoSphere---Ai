@@ -5,6 +5,8 @@ import { CreateThreadRequestSchema } from '@echosphere/shared';
 import { describe, expect, it } from 'vitest';
 import {
   assertSafeExternalUrl,
+  createPinnedLookup,
+  fetchSafeLinkPreview,
   isBlockedIp,
   parseLinkMetadata,
   stripHtmlTags,
@@ -70,5 +72,79 @@ describe('P5 SSRF Protection, Metadata Sanitization & Threads', () => {
     expect(CreateThreadRequestSchema.safeParse({ parentMessageId: 'm1', name: '' }).success).toBe(
       false,
     );
+  });
+
+  it('pins the validated IP via createPinnedLookup for both single and all lookup modes', async () => {
+    const lookup = createPinnedLookup('93.184.216.34', 4);
+
+    const single = await new Promise<{ address: string; family: number }>((resolve, reject) => {
+      lookup('evil-rebind.example', {}, (err, address, family) => {
+        if (err) reject(err);
+        else resolve({ address: String(address), family });
+      });
+    });
+    expect(single).toEqual({ address: '93.184.216.34', family: 4 });
+
+    const all = await new Promise<Array<{ address: string; family: number }>>((resolve, reject) => {
+      lookup('evil-rebind.example', { all: true }, (err, addresses) => {
+        if (err) reject(err);
+        else resolve(addresses as Array<{ address: string; family: number }>);
+      });
+    });
+    expect(all).toEqual([{ address: '93.184.216.34', family: 4 }]);
+  });
+
+  it('re-validates every redirect hop and blocks redirects to internal/metadata IPs', async () => {
+    await expect(
+      fetchSafeLinkPreview('http://93.184.216.34/start', async () => ({
+        statusCode: 302,
+        location: 'http://169.254.169.254/latest/meta-data/',
+        contentType: 'text/plain',
+        body: '',
+      })),
+    ).rejects.toThrow('BLOCKED_IP');
+
+    await expect(
+      fetchSafeLinkPreview('http://93.184.216.34/start', async () => ({
+        statusCode: 302,
+        location: 'http://127.0.0.1:3001/health',
+        contentType: 'text/plain',
+        body: '',
+      })),
+    ).rejects.toThrow('BLOCKED_IP');
+
+    // Allows safe redirect hop and parses HTML from destination
+    let calls = 0;
+    const preview = await fetchSafeLinkPreview('http://93.184.216.34/a', async (target) => {
+      calls += 1;
+      if (calls === 1) {
+        expect(target.pinnedIp).toBe('93.184.216.34');
+        return {
+          statusCode: 301,
+          location: 'http://93.184.216.34/b',
+          contentType: 'text/plain',
+          body: '',
+        };
+      }
+      return {
+        statusCode: 200,
+        location: undefined,
+        contentType: 'text/html; charset=utf-8',
+        body: '<html><head><title>Final Page</title></head></html>',
+      };
+    });
+    expect(calls).toBe(2);
+    expect(preview.title).toBe('Final Page');
+    expect(preview.url).toBe('http://93.184.216.34/b');
+
+    // Caps redirect chain
+    await expect(
+      fetchSafeLinkPreview('http://93.184.216.34/loop', async () => ({
+        statusCode: 302,
+        location: 'http://93.184.216.34/loop',
+        contentType: 'text/plain',
+        body: '',
+      })),
+    ).rejects.toThrow('TOO_MANY_REDIRECTS');
   });
 });

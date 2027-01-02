@@ -2,7 +2,7 @@
 // editing (author only), and soft deletion (author or ADMIN+).
 
 import {
-  hasPermission,
+  PERMISSIONS,
   type EditMessageRequest,
   type ListMessagesQuery,
   type ListMessagesResponse,
@@ -14,7 +14,7 @@ import { createId } from '../../lib/id.js';
 import { parseSlashCommand } from '../../lib/mentions.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
-import { getMembershipOrThrow } from '../../middleware/requireServer.js';
+import { getMembershipOrThrow, hasMemberPermission } from '../../middleware/requireServer.js';
 import { areUsersBlocked } from '../social/dms.routes.js';
 
 const HTTP_FORBIDDEN = 403;
@@ -245,8 +245,12 @@ export async function deleteMessage(messageId: string, userId: string): Promise<
   const access = await assertCanAccessChannel(existing.channelId, userId);
   let canDelete = existing.authorId === userId;
   if (!canDelete && access.serverId) {
-    const membership = await getMembershipOrThrow(access.serverId, userId);
-    canDelete = hasPermission(membership.role, 'message:delete_any');
+    canDelete = await hasMemberPermission(
+      access.serverId,
+      userId,
+      PERMISSIONS.ManageMessages,
+      existing.channelId,
+    );
   }
 
   if (!canDelete) {

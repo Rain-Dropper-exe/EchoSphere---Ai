@@ -2,7 +2,7 @@
 // All permission checks run after verifying the caller belongs to the channel's server.
 
 import {
-  hasPermission,
+  PERMISSIONS,
   type ChannelPublic,
   type CreateChannelRequest,
   type RenameChannelRequest,
@@ -11,7 +11,7 @@ import { emitDomainEventSafely } from '../../events/eventBus.js';
 import { createId } from '../../lib/id.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
-import { getMembershipOrThrow } from '../../middleware/requireServer.js';
+import { hasMemberPermission } from '../../middleware/requireServer.js';
 
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
@@ -85,9 +85,14 @@ export async function renameChannel(
     throw new AppError(HTTP_NOT_FOUND, 'CHANNEL_NOT_FOUND', 'Channel not found');
   }
 
-  const membership = await getMembershipOrThrow(channel.serverId, userId);
-  if (!hasPermission(membership.role, 'channel:manage')) {
-    throw new AppError(HTTP_FORBIDDEN, 'FORBIDDEN', 'Only admins or owners can rename channels');
+  const canManage = await hasMemberPermission(
+    channel.serverId,
+    userId,
+    PERMISSIONS.ManageRooms,
+    channelId,
+  );
+  if (!canManage) {
+    throw new AppError(HTTP_FORBIDDEN, 'FORBIDDEN', 'You do not have permission to rename channels');
   }
 
   const updated = await prisma.channel.update({
@@ -128,9 +133,14 @@ export async function deleteChannel(channelId: string, userId: string): Promise<
     throw new AppError(HTTP_NOT_FOUND, 'CHANNEL_NOT_FOUND', 'Channel not found');
   }
 
-  const membership = await getMembershipOrThrow(channel.serverId, userId);
-  if (!hasPermission(membership.role, 'channel:manage')) {
-    throw new AppError(HTTP_FORBIDDEN, 'FORBIDDEN', 'Only admins or owners can delete channels');
+  const canManage = await hasMemberPermission(
+    channel.serverId,
+    userId,
+    PERMISSIONS.ManageRooms,
+    channelId,
+  );
+  if (!canManage) {
+    throw new AppError(HTTP_FORBIDDEN, 'FORBIDDEN', 'You do not have permission to delete channels');
   }
 
   await prisma.channel.delete({ where: { id: channelId } });

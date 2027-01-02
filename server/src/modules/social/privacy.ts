@@ -78,6 +78,13 @@ export function evaluateDmPrivacy(
   if (opts.isBlocked) {
     return { allowed: false, code: 'USER_BLOCKED', message: 'Cannot message a blocked user' };
   }
+  if (rule === 'nobody') {
+    return {
+      allowed: false,
+      code: 'PRIVACY_RESTRICTED',
+      message: 'This user is not accepting direct messages',
+    };
+  }
   if (rule === 'friends_only' && !opts.isFriend) {
     return {
       allowed: false,

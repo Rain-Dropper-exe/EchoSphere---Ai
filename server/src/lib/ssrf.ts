@@ -1,13 +1,24 @@
-// Strict SSRF-safe link preview fetcher using Node built-in dns, net, and fetch.
+// Strict SSRF-safe link preview fetcher using Node built-in dns, net, http, and https.
 // Blocks non-HTTP(S) schemes and ALL loopback, private, link-local, multicast,
-// and unspecified IPv4/IPv6 addresses before fetching remote HTML metadata.
+// and unspecified IPv4/IPv6 addresses, PINS the validated resolved IP on the outbound
+// socket (preventing DNS rebinding), and re-validates every redirect hop.
 
 import dns from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
+import type { LookupFunction } from 'node:net';
 import type { LinkPreview } from '@echosphere/shared';
 
 const PREVIEW_TIMEOUT_MS = 3_000;
 const PREVIEW_MAX_BYTES = 128 * 1024; // 128 KB
+const MAX_REDIRECT_HOPS = 3;
+
+export interface ResolvedExternalTarget {
+  url: URL;
+  pinnedIp: string;
+  family: 4 | 6;
+}
 
 function ipv4ToInt(ip: string): number {
   const parts = ip.split('.').map(Number);
@@ -92,7 +103,7 @@ export function parseLinkMetadata(url: string, html: string): LinkPreview {
   return { url, title, description, siteName };
 }
 
-export async function assertSafeExternalUrl(rawUrl: string): Promise<URL> {
+export async function resolveSafeExternalTarget(rawUrl: string): Promise<ResolvedExternalTarget> {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
@@ -105,9 +116,10 @@ export async function assertSafeExternalUrl(rawUrl: string): Promise<URL> {
   }
 
   const host = parsed.hostname.replace(/^\[|\]$/g, '');
-  if (net.isIP(host) !== 0) {
+  const literalFamily = net.isIP(host);
+  if (literalFamily !== 0) {
     if (isBlockedIp(host)) throw new Error('BLOCKED_IP');
-    return parsed;
+    return { url: parsed, pinnedIp: host, family: literalFamily as 4 | 6 };
   }
 
   if (host.toLowerCase() === 'localhost') {
@@ -121,47 +133,151 @@ export async function assertSafeExternalUrl(rawUrl: string): Promise<URL> {
       throw new Error('BLOCKED_IP');
     }
   }
-  return parsed;
+  const primary = records[0]!;
+  return {
+    url: parsed,
+    pinnedIp: primary.address,
+    family: (primary.family === 6 ? 6 : 4),
+  };
 }
 
-export async function fetchSafeLinkPreview(rawUrl: string): Promise<LinkPreview> {
-  const safeUrl = await assertSafeExternalUrl(rawUrl);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), PREVIEW_TIMEOUT_MS);
+export async function assertSafeExternalUrl(rawUrl: string): Promise<URL> {
+  const resolved = await resolveSafeExternalTarget(rawUrl);
+  return resolved.url;
+}
 
-  try {
-    const res = await fetch(safeUrl, {
-      redirect: 'manual',
-      signal: controller.signal,
-      headers: { 'User-Agent': 'EchoSphereLinkPreview/1.0' },
+/**
+ * Returns a Node net `lookup` function that always resolves to the single
+ * pre-validated IP address, preventing DNS rebinding between check and connect.
+ */
+export function createPinnedLookup(pinnedIp: string, family: 4 | 6): LookupFunction {
+  return (_hostname, options, callback) => {
+    if (typeof options === 'object' && options !== null && options.all) {
+      callback(null, [{ address: pinnedIp, family }]);
+      return;
+    }
+    callback(null, pinnedIp, family);
+  };
+}
+
+interface RawHttpResult {
+  statusCode: number;
+  location: string | undefined;
+  contentType: string;
+  body: string;
+}
+
+function requestWithPinnedIp(target: ResolvedExternalTarget, timeoutMs: number): Promise<RawHttpResult> {
+  const isHttps = target.url.protocol === 'https:';
+  const transport = isHttps ? https : http;
+  const hostHeader = target.url.host;
+  const servername = net.isIP(target.url.hostname.replace(/^\[|\]$/g, ''))
+    ? undefined
+    : target.url.hostname;
+
+  return new Promise<RawHttpResult>((resolve, reject) => {
+    const req = transport.request(
+      {
+        protocol: target.url.protocol,
+        hostname: target.url.hostname,
+        port: target.url.port || (isHttps ? 443 : 80),
+        path: `${target.url.pathname}${target.url.search}`,
+        method: 'GET',
+        timeout: timeoutMs,
+        lookup: createPinnedLookup(target.pinnedIp, target.family),
+        ...(isHttps && servername ? { servername } : {}),
+        headers: {
+          Host: hostHeader,
+          'User-Agent': 'EchoSphereLinkPreview/1.0',
+          Accept: 'text/html',
+        },
+      },
+      (res) => {
+        const statusCode = res.statusCode ?? 0;
+        const locationHeader = res.headers.location;
+        const location = Array.isArray(locationHeader) ? locationHeader[0] : locationHeader;
+        const contentType = String(res.headers['content-type'] ?? '');
+
+        if (statusCode >= 300 && statusCode < 400 && location) {
+          res.resume();
+          resolve({ statusCode, location, contentType, body: '' });
+          return;
+        }
+
+        if (statusCode < 200 || statusCode >= 300 || !contentType.toLowerCase().includes('text/html')) {
+          res.resume();
+          resolve({ statusCode, location, contentType, body: '' });
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        let total = 0;
+        res.on('data', (chunk: Buffer) => {
+          if (total < PREVIEW_MAX_BYTES) {
+            const slice = chunk.subarray(0, PREVIEW_MAX_BYTES - total);
+            chunks.push(slice);
+            total += slice.byteLength;
+          }
+          if (total >= PREVIEW_MAX_BYTES) {
+            res.destroy();
+          }
+        });
+        res.on('end', () => {
+          resolve({
+            statusCode,
+            location,
+            contentType,
+            body: Buffer.concat(chunks).toString('utf8').slice(0, PREVIEW_MAX_BYTES),
+          });
+        });
+        res.on('close', () => {
+          if (total >= PREVIEW_MAX_BYTES) {
+            resolve({
+              statusCode,
+              location,
+              contentType,
+              body: Buffer.concat(chunks).toString('utf8').slice(0, PREVIEW_MAX_BYTES),
+            });
+          }
+        });
+        res.on('error', reject);
+      },
+    );
+
+    req.on('timeout', () => {
+      req.destroy(new Error('PREVIEW_TIMEOUT'));
     });
-    if (!res.ok) {
-      return { url: safeUrl.toString(), title: null, description: null, siteName: null };
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+export async function fetchSafeLinkPreview(
+  rawUrl: string,
+  requester: (target: ResolvedExternalTarget, timeoutMs: number) => Promise<RawHttpResult> = requestWithPinnedIp,
+): Promise<LinkPreview> {
+  let currentUrl = rawUrl;
+  const deadline = Date.now() + PREVIEW_TIMEOUT_MS;
+
+  for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+    const remainingMs = Math.max(100, deadline - Date.now());
+    const target = await resolveSafeExternalTarget(currentUrl);
+    const res = await requester(target, remainingMs);
+
+    if (res.statusCode >= 300 && res.statusCode < 400 && res.location) {
+      if (hop === MAX_REDIRECT_HOPS) {
+        throw new Error('TOO_MANY_REDIRECTS');
+      }
+      currentUrl = new URL(res.location, target.url).toString();
+      continue;
     }
 
-    const contentType = res.headers.get('content-type') ?? '';
-    if (!contentType.toLowerCase().includes('text/html')) {
-      return { url: safeUrl.toString(), title: null, description: null, siteName: null };
+    if (res.statusCode < 200 || res.statusCode >= 300 || !res.contentType.toLowerCase().includes('text/html')) {
+      return { url: target.url.toString(), title: null, description: null, siteName: null };
     }
 
-    const reader = res.body?.getReader();
-    if (!reader) {
-      return { url: safeUrl.toString(), title: null, description: null, siteName: null };
-    }
-
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    while (total < PREVIEW_MAX_BYTES) {
-      const { done, value } = await reader.read();
-      if (done || !value) break;
-      chunks.push(value);
-      total += value.byteLength;
-    }
-    await reader.cancel().catch(() => undefined);
-
-    const html = Buffer.concat(chunks).toString('utf8').slice(0, PREVIEW_MAX_BYTES);
-    return parseLinkMetadata(safeUrl.toString(), html);
-  } finally {
-    clearTimeout(timer);
+    return parseLinkMetadata(target.url.toString(), res.body);
   }
+
+  throw new Error('TOO_MANY_REDIRECTS');
 }
